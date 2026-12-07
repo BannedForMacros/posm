@@ -14,7 +14,7 @@ import SucursalModal from './components/SucursalModal';
 const incompleta = (s) => !s.cod_establecimiento || !s.ubigeo || !s.distrito;
 
 const SucursalesIndex = () => {
-  const { departamentos = [] } = usePage().props;
+  const { ubigeo } = usePage().props;
   const [sucursales, setSucursales] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
@@ -188,7 +188,7 @@ const SucursalesIndex = () => {
         <SucursalModal
           isOpen={formulario.abierto}
           sucursal={formulario.sucursal}
-          departamentos={departamentos}
+          ubigeo={ubigeo}
           onClose={() => setFormulario({ abierto: false, sucursal: null })}
           onGuardado={alGuardar}
         />

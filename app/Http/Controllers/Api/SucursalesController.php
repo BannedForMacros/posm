@@ -94,8 +94,6 @@ class SucursalesController extends Controller
             'direccion' => $texto($request->direccion),
             'cod_establecimiento' => preg_replace('/\D/', '', (string) $request->cod_establecimiento),
             'ubigeo' => preg_replace('/\D/', '', (string) $request->ubigeo),
-            'provincia' => mb_strtoupper($texto($request->provincia)),
-            'distrito' => mb_strtoupper($texto($request->distrito)),
         ]);
 
         $validator = validator($request->all(), [
@@ -103,8 +101,6 @@ class SucursalesController extends Controller
             'direccion' => 'required|string|min:5|max:200',
             'cod_establecimiento' => ['required', 'regex:/^\d{4}$/'],
             'ubigeo' => ['required', 'regex:/^\d{6}$/'],
-            'provincia' => 'required|string|min:2|max:100',
-            'distrito' => 'required|string|min:2|max:100',
         ], [
             'nombre.required' => 'Escribe el nombre de la sucursal.',
             'nombre.min' => 'El nombre debe tener al menos 2 caracteres.',
@@ -112,15 +108,13 @@ class SucursalesController extends Controller
             'direccion.min' => 'Escribe la dirección completa.',
             'cod_establecimiento.required' => 'Ingresa el código de establecimiento SUNAT.',
             'cod_establecimiento.regex' => 'El código de establecimiento tiene 4 dígitos (0000 = domicilio fiscal).',
-            'ubigeo.required' => 'Ingresa el ubigeo.',
+            'ubigeo.required' => 'Elige el departamento, la provincia y el distrito.',
             'ubigeo.regex' => 'El ubigeo tiene 6 dígitos (ej. 130101).',
-            'provincia.required' => 'Ingresa la provincia.',
-            'distrito.required' => 'Ingresa el distrito.',
         ]);
 
         $validator->after(function (Validator $v) use ($request, $ruc, $ignorar) {
             if (! $v->errors()->has('ubigeo') && ! Ubigeo::esValido($request->ubigeo)) {
-                $v->errors()->add('ubigeo', 'Ubigeo no válido: los 2 primeros dígitos son el departamento (01–25) y ni la provincia ni el distrito pueden ser 00.');
+                $v->errors()->add('ubigeo', 'El ubigeo no existe en el catálogo INEI.');
             }
 
             $activas = DB::table('sucursal')->where('user_ruc', $ruc)->where('estado', 1)
@@ -134,7 +128,10 @@ class SucursalesController extends Controller
         });
 
         $datos = $validator->validate();
+        // Nombres oficiales INEI a partir del código: no se escriben a mano.
         $datos['departamento'] = Ubigeo::departamento($datos['ubigeo']);
+        $datos['provincia'] = Ubigeo::provincia($datos['ubigeo']);
+        $datos['distrito'] = Ubigeo::distrito($datos['ubigeo']);
 
         return $datos;
     }

@@ -34,8 +34,6 @@ class SucursalDatosSunatTest extends TestCase
             'cod_establecimiento' => '0001',
             'direccion' => 'Av. España 1234',
             'ubigeo' => '130101',
-            'provincia' => 'Trujillo',
-            'distrito' => 'Trujillo',
         ], $cambios);
     }
 
@@ -56,13 +54,13 @@ class SucursalDatosSunatTest extends TestCase
 
     public function test_valida_campos_obligatorios_y_formatos(): void
     {
-        $this->crear(['nombre' => '', 'cod_establecimiento' => '12', 'direccion' => '', 'ubigeo' => '1301', 'provincia' => '', 'distrito' => ''])
+        $this->crear(['nombre' => '', 'cod_establecimiento' => '12', 'direccion' => '', 'ubigeo' => '1301'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['nombre', 'cod_establecimiento', 'direccion', 'ubigeo', 'provincia', 'distrito']);
+            ->assertJsonValidationErrors(['nombre', 'cod_establecimiento', 'direccion', 'ubigeo']);
 
         $this->crear(['ubigeo' => '990101'])->assertJsonValidationErrors(['ubigeo']); // departamento inexistente
         $this->crear(['ubigeo' => '130001'])->assertJsonValidationErrors(['ubigeo']); // provincia 00
-        $this->crear(['ubigeo' => '130100'])->assertJsonValidationErrors(['ubigeo']); // distrito 00
+        $this->crear(['ubigeo' => '130199'])->assertJsonValidationErrors(['ubigeo']); // distrito inexistente
     }
 
     public function test_codigo_y_nombre_unicos_por_empresa(): void
@@ -132,11 +130,24 @@ class SucursalDatosSunatTest extends TestCase
         ]);
     }
 
-    public function test_catalogo_de_departamentos_y_validacion_de_ubigeo(): void
+    public function test_provincia_y_distrito_salen_del_catalogo_inei(): void
     {
-        $this->assertCount(25, Ubigeo::departamentos());
-        $this->assertSame('LIMA', Ubigeo::departamento('150101'));
-        $this->assertTrue(Ubigeo::esValido('070101'));
+        $this->crear(['ubigeo' => '150131', 'provincia' => 'lo que sea', 'distrito' => 'ignorado'])
+            ->assertCreated()
+            ->assertJsonPath('data.departamento', 'LIMA')
+            ->assertJsonPath('data.provincia', 'LIMA')
+            ->assertJsonPath('data.distrito', 'SAN ISIDRO');
+    }
+
+    public function test_catalogo_inei_completo(): void
+    {
+        $catalogo = Ubigeo::catalogo();
+        $this->assertCount(25, $catalogo['departamentos']);
+        $this->assertCount(196, $catalogo['provincias']);
+        $this->assertCount(1892, $catalogo['distritos']);
+        $this->assertSame('TRUJILLO', Ubigeo::distrito('130101'));
+        $this->assertSame('CALLAO', Ubigeo::provincia('070101'));
+        $this->assertTrue(Ubigeo::esValido('010101'));
         $this->assertFalse(Ubigeo::esValido('260101'));
         $this->assertFalse(Ubigeo::esValido('15010'));
     }

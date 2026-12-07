@@ -1,5 +1,5 @@
 // Crear/editar sucursal con los datos que exige la facturación electrónica.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Modal from '@/Components/ui/Modal';
 import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/ArticuloForm';
 import { erroresDeServidor } from '@/Pages/ArticuloManage/utils/articulo';
@@ -9,34 +9,43 @@ const input =
 const clase = (err, extra = '') =>
   `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-orange-500 focus:ring-orange-500/40'} ${extra}`;
 
-const VACIO = { nombre: '', cod_establecimiento: '', direccion: '', ubigeo: '', provincia: '', distrito: '' };
+const VACIO = { nombre: '', cod_establecimiento: '', direccion: '', ubigeo: '' };
+
+/** Opciones [{codigo, nombre}] de un nivel del catálogo cuyo código empieza con `prefijo`. */
+const opciones = (mapa = {}, prefijo = '', largo) =>
+  Object.entries(mapa)
+    .filter(([codigo]) => codigo.length === largo && codigo.startsWith(prefijo))
+    .map(([codigo, nombre]) => ({ codigo, nombre }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 const soloDigitos = (v, max) => String(v ?? '').replace(/\D/g, '').slice(0, max);
 
 /** Validación en el navegador (el servidor vuelve a validar). */
-export const validarSucursal = (s, departamentos) => {
+export const validarSucursal = (s, ubigeo) => {
   const e = {};
   if (s.nombre.trim().length < 2) e.nombre = 'Escribe el nombre de la sucursal.';
   if (!/^\d{4}$/.test(s.cod_establecimiento)) e.cod_establecimiento = '4 dígitos (0000 = domicilio fiscal).';
   if (s.direccion.trim().length < 5) e.direccion = 'Escribe la dirección completa.';
-  if (!/^\d{6}$/.test(s.ubigeo)) e.ubigeo = '6 dígitos (ej. 130101).';
-  else if (!departamentos.some((d) => d.codigo === s.ubigeo.slice(0, 2)) || s.ubigeo.slice(2, 4) === '00' || s.ubigeo.slice(4) === '00') {
-    e.ubigeo = 'Ubigeo no válido.';
-  }
-  if (s.provincia.trim().length < 2) e.provincia = 'Ingresa la provincia.';
-  if (s.distrito.trim().length < 2) e.distrito = 'Ingresa el distrito.';
+  if (!ubigeo?.distritos?.[s.ubigeo]) e.ubigeo = 'Elige el departamento, la provincia y el distrito.';
   return e;
 };
 
-const SucursalModal = ({ isOpen, sucursal, departamentos, onClose, onGuardado }) => {
+const SucursalModal = ({ isOpen, sucursal, ubigeo, onClose, onGuardado }) => {
   const editando = Boolean(sucursal);
   const [valores, setValores] = useState(VACIO);
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
   const [errorGeneral, setErrorGeneral] = useState('');
+  const [dep, setDep] = useState('');
+  const [prov, setProv] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
-    setValores(editando ? Object.fromEntries(Object.keys(VACIO).map((k) => [k, sucursal[k] ?? ''])) : VACIO);
+    const inicial = editando ? Object.fromEntries(Object.keys(VACIO).map((k) => [k, sucursal[k] ?? ''])) : VACIO;
+    // Un ubigeo antiguo que no existe en el catálogo se descarta para que se elija de la lista.
+    if (inicial.ubigeo && !ubigeo?.distritos?.[inicial.ubigeo]) inicial.ubigeo = '';
+    setValores(inicial);
+    setDep(inicial.ubigeo.slice(0, 2));
+    setProv(inicial.ubigeo.slice(0, 4));
     setErrores({});
     setErrorGeneral('');
   }, [isOpen, sucursal, editando]);
@@ -46,12 +55,14 @@ const SucursalModal = ({ isOpen, sucursal, departamentos, onClose, onGuardado })
     setErrores((p) => (p[campo] ? { ...p, [campo]: undefined } : p));
   };
 
-  const departamento = departamentos.find((d) => d.codigo === valores.ubigeo.slice(0, 2));
+  const departamentos = useMemo(() => opciones(ubigeo?.departamentos, '', 2), [ubigeo]);
+  const provincias = useMemo(() => (dep ? opciones(ubigeo?.provincias, dep, 4) : []), [ubigeo, dep]);
+  const distritos = useMemo(() => (prov ? opciones(ubigeo?.distritos, prov, 6) : []), [ubigeo, prov]);
 
   const guardar = async (e) => {
     e?.preventDefault();
     if (guardando) return;
-    const locales = validarSucursal(valores, departamentos);
+    const locales = validarSucursal(valores, ubigeo);
     if (Object.keys(locales).length) {
       setErrores(locales);
       return;
@@ -99,26 +110,36 @@ const SucursalModal = ({ isOpen, sucursal, departamentos, onClose, onGuardado })
         </Campo>
 
         <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4">
-          <p className="mb-3 text-sm font-semibold text-gray-800">Ubicación (ubigeo INEI)</p>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Campo label="Ubigeo" requerido error={errores.ubigeo} ayuda="Ej. 130101 = Trujillo · 150101 = Lima">
-              <input inputMode="numeric" className={clase(errores.ubigeo, 'bg-white font-mono tabular-nums')} value={valores.ubigeo}
-                placeholder="000000" onChange={(e) => cambiar('ubigeo', soloDigitos(e.target.value, 6))} />
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-sm font-semibold text-gray-800">Ubicación</p>
+            <span className="text-xs text-gray-500">
+              Ubigeo INEI: <span className="font-mono font-semibold tabular-nums text-gray-800">{valores.ubigeo || '——————'}</span>
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Campo label="Departamento" requerido>
+              <select className={clase(errores.ubigeo && !dep, 'bg-white')} value={dep}
+                onChange={(e) => { setDep(e.target.value); setProv(''); cambiar('ubigeo', ''); }}>
+                <option value="">Elige…</option>
+                {departamentos.map((d) => <option key={d.codigo} value={d.codigo}>{d.nombre}</option>)}
+              </select>
             </Campo>
-            <Campo label="Departamento" ayuda="Se completa con el ubigeo">
-              <div className="mt-1 flex h-10 items-center rounded-lg border border-gray-200 bg-white px-3 text-gray-800">
-                {departamento?.nombre ?? <span className="text-gray-400">—</span>}
-              </div>
+            <Campo label="Provincia" requerido>
+              <select className={clase(errores.ubigeo && dep && !prov, 'bg-white')} value={prov} disabled={!dep}
+                onChange={(e) => { setProv(e.target.value); cambiar('ubigeo', ''); }}>
+                <option value="">{dep ? 'Elige…' : 'Elige el departamento'}</option>
+                {provincias.map((p) => <option key={p.codigo} value={p.codigo}>{p.nombre}</option>)}
+              </select>
             </Campo>
-            <Campo label="Provincia" requerido error={errores.provincia}>
-              <input className={clase(errores.provincia, 'bg-white uppercase')} value={valores.provincia} maxLength={100}
-                onChange={(e) => cambiar('provincia', e.target.value)} />
-            </Campo>
-            <Campo label="Distrito" requerido error={errores.distrito}>
-              <input className={clase(errores.distrito, 'bg-white uppercase')} value={valores.distrito} maxLength={100}
-                onChange={(e) => cambiar('distrito', e.target.value)} />
+            <Campo label="Distrito" requerido>
+              <select className={clase(errores.ubigeo && prov && !valores.ubigeo, 'bg-white')} value={valores.ubigeo} disabled={!prov}
+                onChange={(e) => cambiar('ubigeo', e.target.value)}>
+                <option value="">{prov ? 'Elige…' : 'Elige la provincia'}</option>
+                {distritos.map((d) => <option key={d.codigo} value={d.codigo}>{d.nombre}</option>)}
+              </select>
             </Campo>
           </div>
+          {errores.ubigeo && <p className="mt-2 text-sm text-red-600" role="alert">{errores.ubigeo}</p>}
         </div>
 
         <PieFormulario onCancelar={onClose} onGuardar={guardar} guardando={guardando} textoGuardar={editando ? 'Guardar cambios' : 'Crear sucursal'} />

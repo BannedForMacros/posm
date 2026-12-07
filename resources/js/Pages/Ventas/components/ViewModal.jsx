@@ -130,7 +130,7 @@ const ViewModal = ({ isOpen, onClose, venta }) => {
             <div className="space-y-2">
               {ventaCompleta.formasPago?.map((forma, index) => (
                 <div key={index} className="grid grid-cols-2 gap-4 p-2 border-b">
-                  <p><strong>Tipo:</strong> {forma.REFE_FORMAP}</p>
+                  <p><strong>Forma:</strong> {forma.FORMA_PAGO || forma.ID_FPAGO}</p>
                   <p><strong>Monto:</strong> S/ {parseFloat(forma.TMONT_FORMAP || 0).toFixed(2)}</p>
                   {forma.NUM_FORMAP && (
                     <p><strong>Número:</strong> {forma.NUM_FORMAP}</p>

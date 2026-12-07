@@ -7,9 +7,10 @@ import { Lock, Plus, Trash2, X, Check } from 'lucide-react';
 import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/ArticuloForm';
 import ArticuloAutocomplete from './ArticuloAutocomplete';
 import ClienteSection from './ClienteSection';
+import PagoSection, { pagoNuevo } from './PagoSection';
 import {
   BOLETA, FACTURA, calcularTotales, errorDocumento, erroresServidor, formatoCantidad, formatoSoles,
-  limpiarCantidad, limpiarPrecio,
+  limpiarCantidad, limpiarPrecio, resumenPagos,
 } from '../utils/venta';
 
 const select =
@@ -43,6 +44,7 @@ const CreateSaleModal = ({ isOpen, onClose, onCreated }) => {
   const [cargandoCatalogo, setCargandoCatalogo] = useState(false);
   const [cliente, setCliente] = useState(clienteVacio);
   const [lineas, setLineas] = useState([lineaVacia()]);
+  const [pagos, setPagos] = useState([]);
   const [errores, setErrores] = useState({});
   const [errorGeneral, setErrorGeneral] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -62,6 +64,8 @@ const CreateSaleModal = ({ isOpen, onClose, onCreated }) => {
     getJson('/api/ventas/configuracion')
       .then((c) => {
         setConfig(c);
+        const efectivo = c.formas_pago.find((f) => f.efectivo) ?? c.formas_pago[0];
+        setPagos(efectivo ? [pagoNuevo(efectivo.id)] : []);
         setAlmacenId(c.almacenes[0] ? String(c.almacenes[0].id) : '');
         setListaId(c.listas_precios[0] ? String(c.listas_precios[0].id) : '');
       })
@@ -200,6 +204,11 @@ const CreateSaleModal = ({ isOpen, onClose, onCreated }) => {
       e.cliente_documento = `Las boletas desde ${formatoSoles(config.boleta_monto_identificacion)} requieren DNI o RUC.`;
     }
     if (lineasConArticulo.length === 0) e.detalles = 'Agrega al menos un artículo.';
+    const cobro = resumenPagos(pagos, totales.total, config?.formas_pago ?? []);
+    if (totales.total > 0 && cobro.error) e.pagos = cobro.error;
+    pagos.forEach((p, i) => {
+      if (pagos.length > 1 && !(Number(p.monto) > 0)) e[`pagos.${i}.monto`] = 'Ingresa el monto';
+    });
     lineasConArticulo.forEach((l) => {
       const idx = lineas.indexOf(l);
       if (!(Number(l.cantidad) > 0)) e[`detalles.${idx}.cantidad`] = 'Mayor a 0';
@@ -233,6 +242,12 @@ const CreateSaleModal = ({ isOpen, onClose, onCreated }) => {
       almacen_id: Number(almacenId),
       lista_precios_id: listaId ? Number(listaId) : null,
       ...cliente,
+      // Una sola línea sin monto = pago exacto.
+      pagos: pagos.map((p) => ({
+        forma_pago_id: Number(p.forma_pago_id),
+        monto: p.monto === '' && pagos.length === 1 ? totales.total : Number(p.monto),
+        referencia: p.referencia.trim() || null,
+      })),
       detalles: enviadas.map((l) => ({
         cod_articulo: l.articulo.codarticulo,
         cantidad: Number(l.cantidad),
@@ -248,7 +263,16 @@ const CreateSaleModal = ({ isOpen, onClose, onCreated }) => {
       });
       const data = await r.json().catch(() => ({}));
       if (r.ok) {
-        Swal.fire({ icon: 'success', title: 'Venta registrada', text: data.message, timer: 2500, showConfirmButton: false });
+        const vuelto = Number(data.venta?.vuelto) || 0;
+        Swal.fire({
+          icon: 'success',
+          title: 'Venta registrada',
+          html: `${data.message}${vuelto > 0 ? `<p style="margin-top:12px;font-size:1.5rem;font-weight:700;color:#15803d">Vuelto: ${formatoSoles(vuelto)}</p>` : ''}`,
+          timer: vuelto > 0 ? undefined : 2500,
+          showConfirmButton: vuelto > 0,
+          confirmButtonText: 'Listo',
+          confirmButtonColor: '#ea580c',
+        });
         onCreated?.();
         onClose();
         return;
@@ -483,13 +507,22 @@ const CreateSaleModal = ({ isOpen, onClose, onCreated }) => {
                 </div>
               </div>
 
-              <dl className="ml-auto mt-4 w-full max-w-xs space-y-1.5 text-sm">
-                <div className="flex justify-between text-gray-600"><dt>Op. gravada</dt><dd className="tabular-nums">{formatoSoles(totales.neto)}</dd></div>
-                <div className="flex justify-between text-gray-600"><dt>IGV (18%)</dt><dd className="tabular-nums">{formatoSoles(totales.igv)}</dd></div>
-                <div className="flex justify-between border-t pt-2 text-lg font-bold text-gray-900">
-                  <dt>Total</dt><dd className="tabular-nums">{formatoSoles(totales.total)}</dd>
-                </div>
-              </dl>
+              <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-[1fr_minmax(220px,280px)]">
+                <PagoSection
+                  formas={config.formas_pago}
+                  pagos={pagos}
+                  total={totales.total}
+                  errores={errores}
+                  onChange={(nuevos) => { setPagos(nuevos); limpiarError('pagos', ...nuevos.map((_, i) => `pagos.${i}.monto`)); }}
+                />
+                <dl className="space-y-1.5 self-start text-sm md:order-first md:col-start-2 md:row-start-1">
+                  <div className="flex justify-between text-gray-600"><dt>Op. gravada</dt><dd className="tabular-nums">{formatoSoles(totales.neto)}</dd></div>
+                  <div className="flex justify-between text-gray-600"><dt>IGV (18%)</dt><dd className="tabular-nums">{formatoSoles(totales.igv)}</dd></div>
+                  <div className="flex justify-between border-t pt-2 text-lg font-bold text-gray-900">
+                    <dt>Total</dt><dd className="tabular-nums">{formatoSoles(totales.total)}</dd>
+                  </div>
+                </dl>
+              </div>
             </div>
           </div>
 

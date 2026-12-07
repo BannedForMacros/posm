@@ -134,6 +134,8 @@ trait CreaEsquemaNegocio
                 $t->decimal($c, 14, 2)->nullable();
             }
             $t->integer('ESTA_VENTA')->nullable();
+            $t->decimal('VUEL_VENTA', 14, 2)->nullable();
+            $t->text('cierre_caja')->nullable();
             $t->timestamp('fec_crea')->nullable();
             $t->primary(['COD_DOCUMENTO', 'SERI_VENTA', 'NUME_VENTA', 'RUCEMPRESA']);
         });
@@ -148,6 +150,28 @@ trait CreaEsquemaNegocio
             foreach (['CANT_VENTASD', 'PUNI_VENTASD', 'IMPU_VENTASD', 'TNETO_VENTASD', 'TDESC_VENTASD', 'TIMP_VENTASD', 'TASA_IMP'] as $c) {
                 $t->decimal($c, 14, 4)->nullable();
             }
+        });
+
+        Schema::create('maestroformapago', function (Blueprint $t) {
+            $t->integer('codformapago')->primary();
+            $t->string('descripcion', 250);
+            $t->boolean('estado')->default(true);
+        });
+        DB::table('maestroformapago')->insert([
+            ['codformapago' => 1, 'descripcion' => 'EFECTIVO'],
+            ['codformapago' => 2, 'descripcion' => 'TARJETA'],
+            ['codformapago' => 3, 'descripcion' => 'YAPE'],
+            ['codformapago' => 4, 'descripcion' => 'PLIN'],
+            ['codformapago' => 5, 'descripcion' => 'TRANSFERENCIA'],
+        ]);
+
+        Schema::create('ventaformapago', function (Blueprint $t) {
+            foreach (['NUME_VENTAS', 'COD_DOCUMENTO', 'SERI_VENTA', 'ID_FPAGO', 'NUM_FORMAP', 'FEC_CREA', 'CREA_USUARIO', 'CODSUCURSAL'] as $c) {
+                $t->text($c)->nullable();
+            }
+            $t->decimal('TMONT_FORMAP', 14, 2)->nullable();
+            $t->decimal('TCAMB_FORMAP', 14, 2)->nullable();
+            $t->integer('ESTA_FORMAP')->nullable();
         });
 
         Schema::create('warehouse_document', function (Blueprint $t) {

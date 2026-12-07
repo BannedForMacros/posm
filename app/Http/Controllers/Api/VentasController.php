@@ -9,6 +9,7 @@ use App\Models\SerieDocumento;
 use App\Models\WarehouseDocument;
 use App\Models\WarehouseDocumentDetail;
 use App\Support\DocumentoIdentidad;
+use App\Support\PagosVenta;
 use App\Support\TipoComprobante;
 use App\Support\TotalesVenta;
 use Illuminate\Http\JsonResponse;
@@ -48,6 +49,9 @@ class VentasController extends Controller
             'listas_precios' => DB::table('lista_precios')->where('ruc', $ruc)->where('estado', 1)
                 ->orderBy('id')->get(['id', 'nombre']),
             'boleta_monto_identificacion' => TipoComprobante::BOLETA_MONTO_IDENTIFICACION,
+            'formas_pago' => collect($this->formasPago())
+                ->map(fn ($f, $id) => ['id' => $id, 'descripcion' => $f['descripcion'], 'efectivo' => $f['efectivo']])
+                ->values(),
         ]);
     }
 
@@ -126,8 +130,9 @@ class VentasController extends Controller
         $serie = $datos['seri_venta'];
         $totales = TotalesVenta::calcular($datos['detalles']);
         $cliente = $this->resolverCliente($datos, $cod, $totales['total']);
+        $cobro = PagosVenta::distribuir($datos['pagos'] ?? [], $totales['total'], $this->formasPago());
 
-        $resultado = DB::transaction(function () use ($datos, $ruc, $user, $cod, $serie, $totales, $cliente, $articulos) {
+        $resultado = DB::transaction(function () use ($datos, $ruc, $user, $cod, $serie, $totales, $cliente, $articulos, $cobro) {
             // Bloquear la serie serializa las ventas concurrentes de la misma serie:
             // dos cajeros no pueden obtener el mismo correlativo.
             SerieDocumento::activas($ruc, $cod)->where('serie', $serie)->lockForUpdate()->firstOrFail();
@@ -163,6 +168,7 @@ class VentasController extends Controller
                 'IMPU_VENTA' => $totales['igv'],
                 'TOTAL_VENTA' => $totales['total'],
                 'TCAMB_VENTA' => 1,
+                'VUEL_VENTA' => $cobro['vuelto'],
                 'ESTA_VENTA' => 1,
                 'fec_crea' => $ahora,
                 'CREA_USUARIO' => $user->name,
@@ -204,6 +210,23 @@ class VentasController extends Controller
                     'TASA_IMP' => TotalesVenta::TASA_IGV,
                     'FEC_CREA' => $ahora,
                     'CREA_USUARIO' => $user->name,
+                ]);
+            }
+
+            // Formas de pago: monto aplicado (efectivo menos vuelto); suman el total de la venta.
+            foreach ($cobro['pagos'] as $pago) {
+                DB::table('ventaformapago')->insert([
+                    'NUME_VENTAS' => $numero,
+                    'COD_DOCUMENTO' => $cod,
+                    'SERI_VENTA' => $serie,
+                    'ID_FPAGO' => (string) $pago['forma_pago_id'],
+                    'TMONT_FORMAP' => $pago['aplicado'],
+                    'NUM_FORMAP' => $pago['referencia'],
+                    'TCAMB_FORMAP' => 1,
+                    'ESTA_FORMAP' => 1,
+                    'FEC_CREA' => $ahora->format('Y-m-d H:i:s'),
+                    'CREA_USUARIO' => $user->name,
+                    'CODSUCURSAL' => $local?->cod_establecimiento,
                 ]);
             }
 
@@ -254,6 +277,8 @@ class VentasController extends Controller
                 'seri_venta' => $serie,
                 'nume_venta' => $resultado['numero'],
                 'total_venta' => $totales['total'],
+                'recibido' => $cobro['recibido'],
+                'vuelto' => $cobro['vuelto'],
             ],
             'warehouse_document_id' => $resultado['warehouse_document_id'],
         ], 201);
@@ -274,9 +299,17 @@ class VentasController extends Controller
     public function showPaymentMethods($cod_documento, $seri_venta, $nume_venta)
     {
         try {
-            return response()->json(DB::select('SELECT * FROM "ObtenerFormasPagoVenta"(?, ?, ?, ?)', [
+            $formas = $this->formasPago();
+            $filas = DB::select('SELECT * FROM "ObtenerFormasPagoVenta"(?, ?, ?, ?)', [
                 $cod_documento, $seri_venta, $nume_venta, auth()->user()->ruc,
-            ]));
+            ]);
+
+            // Nombre legible de la forma de pago (ID_FPAGO es el código de maestroformapago).
+            return response()->json(array_map(function ($f) use ($formas) {
+                $f->FORMA_PAGO = $formas[(int) $f->ID_FPAGO]['descripcion'] ?? "Forma {$f->ID_FPAGO}";
+
+                return $f;
+            }, $filas));
         } catch (\Exception $e) {
             return response()->json(['error' => 'Error al obtener las formas de pago', 'message' => $e->getMessage()], 500);
         }
@@ -313,6 +346,10 @@ class VentasController extends Controller
             'detalles.*.cod_articulo' => 'required|integer',
             'detalles.*.cantidad' => 'required|numeric|gt:0|max:999999',
             'detalles.*.precio_unitario' => 'required|numeric|min:0|max:9999999',
+            'pagos' => 'nullable|array|max:6',
+            'pagos.*.forma_pago_id' => 'required|integer',
+            'pagos.*.monto' => 'required|numeric|gt:0|max:9999999',
+            'pagos.*.referencia' => 'nullable|string|max:50',
         ], [
             'cod_documento.required' => 'Selecciona el tipo de comprobante.',
             'cod_documento.in' => 'Tipo de comprobante no válido.',
@@ -333,6 +370,12 @@ class VentasController extends Controller
             'detalles.*.precio_unitario.numeric' => 'El precio debe ser un número.',
             'detalles.*.precio_unitario.min' => 'El precio no puede ser negativo.',
             'detalles.*.precio_unitario.max' => 'Precio demasiado grande.',
+            'pagos.max' => 'Máximo 6 formas de pago por venta.',
+            'pagos.*.forma_pago_id.required' => 'Elige la forma de pago.',
+            'pagos.*.monto.required' => 'Ingresa el monto.',
+            'pagos.*.monto.numeric' => 'El monto debe ser un número.',
+            'pagos.*.monto.gt' => 'El monto debe ser mayor que 0.',
+            'pagos.*.referencia.max' => 'Máximo 50 caracteres.',
         ]);
 
         $validator->after(function (Validator $v) use ($request, $ruc, &$articulos) {
@@ -428,6 +471,20 @@ class VentasController extends Controller
         if ($faltantes->isNotEmpty()) {
             throw ValidationException::withMessages(['detalles' => 'Stock insuficiente — '.$faltantes->implode('; ')]);
         }
+    }
+
+    /** Formas de pago activas: [id => ['descripcion' => ..., 'efectivo' => bool]]. */
+    private function formasPago(): array
+    {
+        return DB::table('maestroformapago')
+            ->where(fn ($q) => $q->whereNull('estado')->orWhere('estado', true))
+            ->orderBy('codformapago')
+            ->get(['codformapago', 'descripcion'])
+            ->mapWithKeys(fn ($f) => [(int) $f->codformapago => [
+                'descripcion' => mb_convert_case(mb_strtolower(trim($f->descripcion)), MB_CASE_TITLE),
+                'efectivo' => mb_strtoupper(trim($f->descripcion)) === 'EFECTIVO',
+            ]])
+            ->all();
     }
 
     /** Sucursal (establecimiento) a la que pertenece el almacén. */

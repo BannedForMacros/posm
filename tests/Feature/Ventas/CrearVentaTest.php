@@ -181,6 +181,50 @@ class CrearVentaTest extends TestCase
         $this->assertEquals(10, DB::table('inventario')->where('cod_articulo', $this->arroz)->value('stock'));
     }
 
+    public function test_registra_las_formas_de_pago_y_el_vuelto(): void
+    {
+        $this->postVenta($this->venta([
+            'detalles' => [['cod_articulo' => $this->arroz, 'cantidad' => 3, 'precio_unitario' => 10]],
+            'pagos' => [
+                ['forma_pago_id' => 3, 'monto' => 20, 'referencia' => 'OP-778'],
+                ['forma_pago_id' => 1, 'monto' => 20],
+            ],
+        ]))
+            ->assertCreated()
+            ->assertJsonPath('venta.vuelto', 10)
+            ->assertJsonPath('venta.recibido', 40);
+
+        $this->assertDatabaseHas('ventas', ['NUME_VENTA' => '1', 'TOTAL_VENTA' => 30, 'VUEL_VENTA' => 10]);
+        $this->assertDatabaseHas('ventaformapago', ['NUME_VENTAS' => '1', 'SERI_VENTA' => 'B001', 'ID_FPAGO' => '3', 'TMONT_FORMAP' => 20, 'NUM_FORMAP' => 'OP-778']);
+        $this->assertDatabaseHas('ventaformapago', ['NUME_VENTAS' => '1', 'ID_FPAGO' => '1', 'TMONT_FORMAP' => 10]);
+    }
+
+    public function test_sin_formas_de_pago_se_registra_en_efectivo(): void
+    {
+        $this->postVenta($this->venta())->assertCreated();
+
+        $this->assertDatabaseHas('ventaformapago', ['NUME_VENTAS' => '1', 'ID_FPAGO' => '1', 'TMONT_FORMAP' => 9]);
+    }
+
+    public function test_pago_insuficiente_no_registra_la_venta_ni_mueve_stock(): void
+    {
+        $this->postVenta($this->venta(['pagos' => [['forma_pago_id' => 2, 'monto' => 5]]]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['pagos']);
+
+        $this->assertSame(0, DB::table('ventas')->count());
+        $this->assertSame(0, DB::table('ventaformapago')->count());
+        $this->assertEquals(10, DB::table('inventario')->where('cod_articulo', $this->arroz)->value('stock'));
+    }
+
+    public function test_la_configuracion_incluye_las_formas_de_pago(): void
+    {
+        $this->actingAs($this->user)->getJson('/api/ventas/configuracion')
+            ->assertOk()
+            ->assertJsonPath('formas_pago.0', ['id' => 1, 'descripcion' => 'Efectivo', 'efectivo' => true])
+            ->assertJsonPath('formas_pago.2.descripcion', 'Yape');
+    }
+
     public function test_no_se_pueden_vender_articulos_ni_usar_almacenes_de_otra_empresa(): void
     {
         $ajeno = $this->crearArticulo(self::OTRO_RUC, ['codigo' => 'X1']);

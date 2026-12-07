@@ -97,3 +97,29 @@ export const formatoCantidad = (n) =>
 /** Convierte la respuesta 422 en { campo: mensaje }. */
 export const erroresServidor = (data) =>
   Object.fromEntries(Object.entries(data?.errors ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : String(v)]));
+
+/**
+ * Resumen del cobro (mismas reglas que App\Support\PagosVenta).
+ * Una sola línea con el monto vacío = paga el total exacto.
+ * @returns {{ recibido:number, falta:number, vuelto:number, error:string|null }}
+ */
+export const resumenPagos = (pagos, total, formas) => {
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const esEfectivo = (id) => formas.find((f) => Number(f.id) === Number(id))?.efectivo ?? false;
+  const montos = pagos.map((p) => (p.monto === '' && pagos.length === 1 ? total : Number(p.monto) || 0));
+  const recibido = r2(montos.reduce((a, m) => a + m, 0));
+  const noEfectivo = r2(pagos.reduce((a, p, i) => a + (esEfectivo(p.forma_pago_id) ? 0 : montos[i]), 0));
+  const falta = r2(Math.max(0, total - recibido));
+  let error = null;
+  if (noEfectivo > r2(total)) error = 'Tarjeta, Yape, Plin o transferencia no pueden superar el total. Solo el efectivo da vuelto.';
+  else if (falta > 0) error = `Falta cobrar ${formatoSoles(falta)}.`;
+  return { recibido, falta, vuelto: error ? 0 : r2(recibido - total), error };
+};
+
+/** Montos sugeridos para cobrar en efectivo: exacto y billetes que lo cubren. */
+export const sugerenciasEfectivo = (monto) => {
+  if (!(monto > 0)) return [];
+  const exacto = Math.round(monto * 100) / 100;
+  const opciones = [exacto, Math.ceil(monto / 10) * 10, Math.ceil(monto / 20) * 20, Math.ceil(monto / 50) * 50, Math.ceil(monto / 100) * 100, 200];
+  return [...new Set(opciones.filter((v) => v >= exacto))].sort((a, b) => a - b).slice(0, 4);
+};

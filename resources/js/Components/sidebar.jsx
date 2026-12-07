@@ -23,6 +23,7 @@ import {
   ShoppingCart,
   Store,
   UserRound,
+  Wallet,
   Users,
   X,
 } from 'lucide-react';
@@ -63,6 +64,12 @@ const NAV_ITEMS = [
     label: 'Ventas',
     href: '/ventas',
     icon: ShoppingCart,
+  },
+  {
+    type: 'link',
+    label: 'Caja',
+    href: '/caja',
+    icon: Wallet,
   },
   {
     type: 'link',

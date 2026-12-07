@@ -119,6 +119,7 @@ class SucursalDatosSunatTest extends TestCase
         $art = $this->crearArticulo(self::RUC);
         $this->ponerStock(self::RUC, $almacen, $art, 5);
         $this->crearSerie(self::RUC, '12', 'T001');
+        $this->abrirTurno($this->user, self::RUC);
 
         $this->actingAs($this->user)->postJson('/api/ventas', [
             'cod_documento' => '12', 'seri_venta' => 'T001', 'almacen_id' => $almacen,
@@ -139,5 +140,4 @@ class SucursalDatosSunatTest extends TestCase
         $this->assertFalse(Ubigeo::esValido('260101'));
         $this->assertFalse(Ubigeo::esValido('15010'));
     }
-
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Almacen;
+use App\Models\CajaTurno;
 use App\Models\Cliente;
 use App\Models\SerieDocumento;
 use App\Models\WarehouseDocument;
@@ -49,6 +50,9 @@ class VentasController extends Controller
             'listas_precios' => DB::table('lista_precios')->where('ruc', $ruc)->where('estado', 1)
                 ->orderBy('id')->get(['id', 'nombre']),
             'boleta_monto_identificacion' => TipoComprobante::BOLETA_MONTO_IDENTIFICACION,
+            'turno' => ($turno = CajaTurno::abiertoDe($request->user()->id, $ruc))
+                ? ['id' => $turno->id, 'abierto_en' => $turno->abierto_en->toIso8601String(), 'monto_apertura' => $turno->monto_apertura]
+                : null,
             'formas_pago' => collect($this->formasPago())
                 ->map(fn ($f, $id) => ['id' => $id, 'descripcion' => $f['descripcion'], 'efectivo' => $f['efectivo']])
                 ->values(),
@@ -124,6 +128,15 @@ class VentasController extends Controller
             return response()->json(['message' => 'No hay una empresa activa para registrar la venta.'], 422);
         }
 
+        // Toda venta pertenece al turno de caja abierto del cajero (arqueo y cierre).
+        $turno = CajaTurno::abiertoDe($user->id, $ruc);
+        if (! $turno) {
+            return response()->json([
+                'message' => 'Abre tu turno de caja antes de vender.',
+                'errors' => ['turno' => ['Abre tu turno de caja antes de vender.']],
+            ], 422);
+        }
+
         [$datos, $articulos] = $this->validarVenta($request, $ruc);
 
         $cod = $datos['cod_documento'];
@@ -132,7 +145,7 @@ class VentasController extends Controller
         $cliente = $this->resolverCliente($datos, $cod, $totales['total']);
         $cobro = PagosVenta::distribuir($datos['pagos'] ?? [], $totales['total'], $this->formasPago());
 
-        $resultado = DB::transaction(function () use ($datos, $ruc, $user, $cod, $serie, $totales, $cliente, $articulos, $cobro) {
+        $resultado = DB::transaction(function () use ($datos, $ruc, $user, $cod, $serie, $totales, $cliente, $articulos, $cobro, $turno) {
             // Bloquear la serie serializa las ventas concurrentes de la misma serie:
             // dos cajeros no pueden obtener el mismo correlativo.
             SerieDocumento::activas($ruc, $cod)->where('serie', $serie)->lockForUpdate()->firstOrFail();
@@ -169,6 +182,7 @@ class VentasController extends Controller
                 'TOTAL_VENTA' => $totales['total'],
                 'TCAMB_VENTA' => 1,
                 'VUEL_VENTA' => $cobro['vuelto'],
+                'cierre_caja' => (string) $turno->id,
                 'ESTA_VENTA' => 1,
                 'fec_crea' => $ahora,
                 'CREA_USUARIO' => $user->name,

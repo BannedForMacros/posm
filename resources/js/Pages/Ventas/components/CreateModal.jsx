@@ -8,6 +8,7 @@ import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/Articulo
 import ArticuloAutocomplete from './ArticuloAutocomplete';
 import ClienteSection from './ClienteSection';
 import PagoSection, { pagoNuevo } from './PagoSection';
+import AperturaCaja from '@/Pages/Caja/components/AperturaCaja';
 import {
   BOLETA, FACTURA, calcularTotales, errorDocumento, erroresServidor, formatoCantidad, formatoSoles,
   limpiarCantidad, limpiarPrecio, resumenPagos,
@@ -285,7 +286,8 @@ const CreateSaleModal = ({ isOpen, onClose, onCreated }) => {
           remapeados[m ? `detalles.${lineas.indexOf(enviadas[Number(m[1])])}.${m[2]}` : k] = v;
         });
         setErrores(remapeados);
-        setErrorGeneral(remapeados.detalles || 'Revisa los campos marcados.');
+        setErrorGeneral(remapeados.turno || remapeados.pagos || remapeados.detalles || 'Revisa los campos marcados.');
+        if (remapeados.turno) setConfig((c) => ({ ...c, turno: null }));
         if (remapeados.seri_venta) cargarSeries(tipo);
       } else {
         setErrorGeneral(data.message || `No se pudo registrar la venta (error ${r.status}).`);
@@ -305,6 +307,10 @@ const CreateSaleModal = ({ isOpen, onClose, onCreated }) => {
       ) : !config ? (
         <div className="space-y-3 p-2">
           {Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-10 animate-pulse rounded-lg bg-gray-100" />)}
+        </div>
+      ) : !config.turno ? (
+        <div className="p-2">
+          <AperturaCaja compacto onAbierto={(t) => setConfig((c) => ({ ...c, turno: t }))} />
         </div>
       ) : (
         <form

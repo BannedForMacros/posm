@@ -243,6 +243,15 @@ trait CreaEsquemaNegocio
         ]);
     }
 
+    /** Turno de caja abierto (las ventas lo exigen). */
+    protected function abrirTurno($user, string $ruc, float $apertura = 0): int
+    {
+        return DB::table('caja_turnos')->insertGetId([
+            'ruc' => $ruc, 'user_id' => $user->id, 'estado' => 'abierto', 'abierto_en' => now(),
+            'monto_apertura' => $apertura, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
     protected function crearSerie(string $ruc, string $cod, string $serie): void
     {
         DB::table('series_documento')->insert([

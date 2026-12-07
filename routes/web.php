@@ -8,6 +8,7 @@ use Inertia\Inertia;
 use App\Http\Controllers\Api\ArticuloController;
 use App\Http\Controllers\Api\VentasController;
 use App\Http\Controllers\Api\SerieDocumentoController;
+use App\Http\Controllers\Api\CajaController;
 use App\Http\Controllers\Api\ClienteController;
 use App\Http\Controllers\Api\UnidadMedidaController;
 use App\Http\Controllers\Api\FamiliaController;
@@ -399,6 +400,16 @@ Route::prefix('api/ventas')->group(function () {
 });
 
 // Clientes: busca en la empresa y, si no existe, consulta SUNAT/RENIEC (API DBPeru).
+// Caja: turnos (apertura, arqueo y cierre)
+Route::get('/caja', fn () => Inertia::render('Caja/index'))->name('caja.index');
+Route::prefix('api/caja')->group(function () {
+    Route::get('/turno-actual', [CajaController::class, 'actual'])->name('api.caja.actual');
+    Route::post('/abrir', [CajaController::class, 'abrir'])->name('api.caja.abrir');
+    Route::post('/cerrar', [CajaController::class, 'cerrar'])->name('api.caja.cerrar');
+    Route::get('/turnos', [CajaController::class, 'index'])->name('api.caja.turnos');
+    Route::get('/turnos/{id}', [CajaController::class, 'show'])->name('api.caja.turnos.show');
+});
+
 Route::get('/clientes', fn () => Inertia::render('Clientes/index'))->name('clientes.index');
 Route::get('/api/clientes', [ClienteController::class, 'index'])->name('api.clientes.index');
 Route::post('/api/clientes', [ClienteController::class, 'store'])->name('api.clientes.store');

@@ -20,6 +20,7 @@ class CrearVentaTest extends TestCase
     private int $almacen;
     private int $arroz;
     private int $azucar;
+    private int $turno;
 
     protected function setUp(): void
     {
@@ -35,6 +36,7 @@ class CrearVentaTest extends TestCase
         $this->crearSerie(self::RUC, '03', 'B001');
         $this->crearSerie(self::RUC, '01', 'F001');
         $this->crearSerie(self::RUC, '12', 'T001');
+        $this->turno = $this->abrirTurno($this->user, self::RUC);
     }
 
     private function venta(array $cambios = []): array

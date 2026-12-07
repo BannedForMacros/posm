@@ -39,6 +39,9 @@ const ArticuloForm = ({
   errores = {},
   familias = [],
   unidades = [],
+  cargandoUnidades = false,
+  errorUnidades = '',
+  onReintentarUnidades,
   cargandoFamilias = false,
   codigoSugerido = '',
   modo = 'crear',
@@ -97,19 +100,36 @@ const ArticuloForm = ({
         </Campo>
       </div>
 
-      <Campo label="Unidad de medida" requerido error={errores.codunidad}>
-        <select
-          className={clase(errores.codunidad, 'bg-white')}
-          value={valores.codunidad ?? ''}
-          disabled={unidades.length === 0}
-          onChange={(e) => onCambio('codunidad', e.target.value)}
-        >
-          {unidades.length === 0 && <option value="">Cargando…</option>}
-          {unidades.map((u) => (
-            <option key={u.codunidad} value={u.codunidad}>{etiquetaUnidad(u)}</option>
-          ))}
-        </select>
-      </Campo>
+      <div>
+        <Campo label="Unidad de medida" requerido error={errores.codunidad}>
+          <select
+            className={clase(errores.codunidad || errorUnidades, 'bg-white')}
+            value={valores.codunidad ?? ''}
+            disabled={unidades.length === 0}
+            onChange={(e) => onCambio('codunidad', e.target.value)}
+          >
+            {unidades.length === 0 && (
+              <option value="">{cargandoUnidades ? 'Cargando…' : 'Sin unidades'}</option>
+            )}
+            {unidades.map((u) => (
+              <option key={u.codunidad} value={u.codunidad}>{etiquetaUnidad(u)}</option>
+            ))}
+          </select>
+        </Campo>
+        {errorUnidades ? (
+          <p className="mt-1 text-sm text-red-600" role="alert">
+            {errorUnidades}{' '}
+            <button type="button" className="font-semibold underline" onClick={onReintentarUnidades}>Reintentar</button>
+          </p>
+        ) : !errores.codunidad && (
+          <p className="mt-1 text-xs text-gray-500">
+            ¿Falta una?{' '}
+            <a href="/unidades-medida" target="_blank" rel="noopener" className="font-medium text-orange-600 hover:underline">
+              Administrar unidades
+            </a>
+          </p>
+        )}
+      </div>
 
       <div>
         <Campo label="Nombre corto" error={errores.nombrecorto} ayuda="Opcional · Para tickets (máx. 50)">

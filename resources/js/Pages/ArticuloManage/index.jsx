@@ -15,7 +15,7 @@ const ArticulosManage = () => {
   const { articulos, loading, error, fetchArticulos, eliminarArticulo } = useArticulos();
   const { familias, cargando: cargandoFamilias, recargar: recargarFamilias } = useFamiliasCatalogo();
 
-  const unidades = useUnidadesMedida();
+  const { unidades } = useUnidadesMedida();
   const siglaUnidad = (row) => unidades.find((u) => Number(u.codunidad) === Number(row.codunidad ?? 1))?.siglasunat ?? '';
   const [busqueda, setBusqueda] = useState('');
   const [formulario, setFormulario] = useState({ abierto: false, articulo: null });

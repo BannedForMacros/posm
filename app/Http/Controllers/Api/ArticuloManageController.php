@@ -165,7 +165,14 @@ class ArticuloManageController extends Controller
             'stockminimo' => 'nullable|numeric|min:0|max:99999999',
             'stockmaximo' => 'nullable|numeric|min:0|max:99999999',
             'tipoigv' => 'nullable|integer|min:0|max:99',
-            'codunidad' => 'nullable|integer|exists:unidadmedida,codunidad',
+            // Unidades del sistema o propias de la empresa, activas (o la que ya tenía el artículo).
+            'codunidad' => [
+                'nullable', 'integer',
+                Rule::exists('unidadmedida', 'codunidad')->where(fn ($q) => $q
+                    ->where(fn ($w) => $w->whereNull('ruc')->orWhere('ruc', $ruc))
+                    ->where(fn ($w) => $w->whereNull('estado')->orWhere('estado', true)
+                        ->when($actual?->codunidad, fn ($x) => $x->orWhere('codunidad', $actual->codunidad)))),
+            ],
             'estado' => 'sometimes|integer|in:0,1',
         ], [
             'codigo.regex' => 'El código solo admite letras, números y los signos - _ . / (sin espacios), y debe empezar con letra o número.',

@@ -24,6 +24,8 @@ trait CreaEsquemaNegocio
             $t->string('fecha', 10)->nullable();
             $t->string('usuario', 30)->nullable();
             $t->string('siglaunidadDMK', 10)->nullable();
+            $t->string('ruc', 11)->nullable();
+            $t->boolean('estado')->default(true);
         });
         DB::table('unidadmedida')->insert([
             ['codunidad' => 1, 'unidad' => 'unidad', 'cantidad' => 1, 'siglasunat' => 'NIU'],

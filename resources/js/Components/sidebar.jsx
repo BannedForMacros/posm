@@ -17,6 +17,7 @@ import {
   Package,
   PanelLeftClose,
   PanelLeftOpen,
+  Ruler,
   Settings,
   ShieldCheck,
   ShoppingCart,
@@ -43,6 +44,7 @@ const NAV_ITEMS = [
     items: [
       { label: 'Artículos (CRUD)', href: '/articulos-manage', icon: Boxes },
       { label: 'Familias', href: '/familias', icon: FolderTree },
+      { label: 'Unidades de medida', href: '/unidades-medida', icon: Ruler },
       { label: 'Proveedores', href: '/proveedores', icon: Users },
       { label: 'Sucursales', href: '/sucursales', icon: Building2 },
       { label: 'Almacenes', href: '/almacenes', icon: Building },

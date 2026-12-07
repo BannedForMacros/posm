@@ -171,21 +171,60 @@ export const guardarArticulo = async (articulo, { id } = {}) => {
   }
 };
 
-/** Unidades de medida (catálogo global). Se cachea: casi nunca cambia. */
+/**
+ * Unidades de medida (sistema + propias de la empresa).
+ *
+ * Una sola petición compartida entre todos los componentes: antes cada componente tenía su
+ * propio estado y, si otro llenaba la caché primero, el suyo se quedaba vacío ("Cargando…").
+ */
 let unidadesCache = null;
-export const useUnidadesMedida = (activo = true) => {
+let unidadesPromesa = null;
+
+export const cargarUnidades = (forzar = false) => {
+  if (!forzar && unidadesCache) return Promise.resolve(unidadesCache);
+  if (!forzar && unidadesPromesa) return unidadesPromesa;
+  unidadesPromesa = fetch('/api/unidades-medida', { headers: { Accept: 'application/json' } })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
+    .then((data) => {
+      unidadesCache = Array.isArray(data) ? data : [];
+      return unidadesCache;
+    })
+    .finally(() => {
+      unidadesPromesa = null;
+    });
+  return unidadesPromesa;
+};
+
+/**
+ * @param activo   carga solo cuando es true (p. ej. al abrir un modal)
+ * @param refrescar vuelve a pedirlas cada vez que `activo` pasa a true (por si se crearon
+ *                  unidades en otra pestaña)
+ * @returns {{ unidades: Array, cargando: boolean, error: string, recargar: Function }}
+ */
+export const useUnidadesMedida = (activo = true, { refrescar = false } = {}) => {
   const [unidades, setUnidades] = useState(unidadesCache ?? []);
+  const [cargando, setCargando] = useState(!unidadesCache);
+  const [error, setError] = useState('');
+
+  const recargar = useCallback((forzar = true) => {
+    setCargando(true);
+    setError('');
+    let vivo = true;
+    cargarUnidades(forzar)
+      .then((data) => vivo && setUnidades(data))
+      .catch(() => vivo && setError('No se pudieron cargar las unidades de medida.'))
+      .finally(() => vivo && setCargando(false));
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
   useEffect(() => {
-    if (!activo || unidadesCache) return;
-    fetch('/api/unidades-medida', { headers: { Accept: 'application/json' } })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data) => {
-        unidadesCache = Array.isArray(data) ? data : [];
-        setUnidades(unidadesCache);
-      })
-      .catch(() => setUnidades([]));
-  }, [activo]);
-  return unidades;
+    if (!activo) return undefined;
+    return recargar(refrescar);
+  }, [activo, refrescar, recargar]);
+
+  return { unidades, cargando, error, recargar };
 };
 
 /** "Kilogramo (KGM)" */

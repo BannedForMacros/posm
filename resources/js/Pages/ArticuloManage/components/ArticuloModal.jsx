@@ -38,7 +38,8 @@ const ArticuloModal = ({ isOpen, onClose, articulo = null, inicial = null, famil
   const [guardando, setGuardando] = useState(false);
   const [sugerido, setSugerido] = useState('');
   const [errorGeneral, setErrorGeneral] = useState('');
-  const unidades = useUnidadesMedida(isOpen);
+  const { unidades, cargando: cargandoUnidades, error: errorUnidades, recargar: recargarUnidades } =
+    useUnidadesMedida(isOpen, { refrescar: true });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -92,6 +93,9 @@ const ArticuloModal = ({ isOpen, onClose, articulo = null, inicial = null, famil
           errores={errores}
           familias={familias}
           unidades={unidades}
+          cargandoUnidades={cargandoUnidades}
+          errorUnidades={errorUnidades}
+          onReintentarUnidades={() => recargarUnidades(true)}
           cargandoFamilias={cargandoFamilias}
           codigoSugerido={sugerido}
           modo={editando ? 'editar' : 'crear'}

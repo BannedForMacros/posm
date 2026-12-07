@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\ArticuloController;
 use App\Http\Controllers\Api\VentasController;
 use App\Http\Controllers\Api\SerieDocumentoController;
 use App\Http\Controllers\Api\ClienteController;
+use App\Http\Controllers\Api\UnidadMedidaController;
 use App\Http\Controllers\Api\FamiliaController;
 use App\Http\Controllers\Api\ArticuloManageController;
 use App\Http\Controllers\Api\FacturacionController; 
@@ -400,10 +401,16 @@ Route::get('/api/clientes/buscar', [ClienteController::class, 'buscar'])
      ->middleware('throttle:30,1')
      ->name('api.clientes.buscar');
 
-// Unidades de medida (catálogo global)
-Route::get('/api/unidades-medida', fn () => \Illuminate\Support\Facades\DB::table('unidadmedida')
-    ->orderBy('codunidad')->get(['codunidad', 'unidad', 'siglasunat']))
-     ->name('api.unidades_medida.index');
+// Unidades de medida: sistema (solo lectura) + propias de la empresa.
+Route::get('/unidades-medida', fn () => Inertia::render('UnidadesMedida/index', [
+    'codigosSunat' => \App\Support\UnidadSunat::catalogo(),
+]))->name('unidades_medida');
+Route::prefix('api/unidades-medida')->group(function () {
+    Route::get('/', [UnidadMedidaController::class, 'index'])->name('api.unidades_medida.index');
+    Route::post('/', [UnidadMedidaController::class, 'store'])->name('api.unidades_medida.store');
+    Route::put('/{codunidad}', [UnidadMedidaController::class, 'update'])->name('api.unidades_medida.update');
+    Route::delete('/{codunidad}', [UnidadMedidaController::class, 'destroy'])->name('api.unidades_medida.destroy');
+});
 
      /**
      * PROVEEDORES

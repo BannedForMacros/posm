@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Articulo;
 use App\Models\Familia;
+use App\Services\CodigoArticulo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ use Illuminate\Validation\Validator;
  *
  * - `codarticulo`: ID interno (entero, lo genera la BD). Lo usan las FKs y las rutas.
  * - `codigo`: código visible y LIBRE (alfanumérico) que elige el cliente, único por empresa.
- *   Si no se envía, se propone el siguiente número libre de la empresa.
+ *   Si no se envía, se asigna el correlativo de la empresa (1, 2, 3…; ver CodigoArticulo).
  */
 class ArticuloManageController extends Controller
 {
@@ -26,10 +27,14 @@ class ArticuloManageController extends Controller
     // GET /api/articulos-manage
     public function index(): JsonResponse
     {
+        // Orden natural por código: primero los numéricos por su valor (1, 2, 10…), luego el resto.
         $articulos = Articulo::where('ruc', $this->ruc())
             ->where('estado', 1)
-            ->orderBy('nombrearticulo')
-            ->get();
+            ->get()
+            ->sortBy(fn ($a) => ($n = CodigoArticulo::valorNumerico($a->codigo)) !== null
+                ? '0'.str_pad($n, 30, '0', STR_PAD_LEFT)
+                : '1'.mb_strtoupper((string) ($a->codigo ?? $a->codarticulo)))
+            ->values();
 
         return response()->json($articulos);
     }
@@ -37,7 +42,7 @@ class ArticuloManageController extends Controller
     // GET /api/articulos-manage/siguiente-codigo
     public function siguienteCodigo(): JsonResponse
     {
-        return response()->json(['codigo' => $this->proximoCodigo($this->ruc())]);
+        return response()->json(['codigo' => CodigoArticulo::vistaPrevia((string) $this->ruc())]);
     }
 
     // GET /api/articulos-manage/{codarticulo}
@@ -60,7 +65,7 @@ class ArticuloManageController extends Controller
             $articulo = new Articulo();
             $articulo->fill($datos);
             $articulo->ruc = $ruc;
-            $articulo->codigo = $datos['codigo'] ?? $this->proximoCodigo($ruc);
+            $articulo->codigo = $datos['codigo'] ?? CodigoArticulo::reservar($ruc);
             $articulo->nombrecorto = $datos['nombrecorto'] ?? mb_substr($datos['nombrearticulo'], 0, 50);
             $articulo->stockminimo = $datos['stockminimo'] ?? 0;
             $articulo->stockmaximo = $datos['stockmaximo'] ?? 0;
@@ -199,8 +204,14 @@ class ArticuloManageController extends Controller
         ]);
 
         // Reglas que dependen de varios campos.
-        $validator->after(function (Validator $v) use ($request, $ruc) {
+        $validator->after(function (Validator $v) use ($request, $ruc, $actual) {
             if ($v->errors()->isNotEmpty()) {
+                return;
+            }
+            // "0001" y "1" son el mismo código numérico: no pueden convivir.
+            if ($request->codigo && CodigoArticulo::enUso($ruc, $request->codigo, $actual?->codarticulo)) {
+                $v->errors()->add('codigo', "Ya existe un artículo con el código {$request->codigo} (o uno equivalente, p. ej. 1 = 0001).");
+
                 return;
             }
             $fam = $request->codfamilia;
@@ -224,23 +235,6 @@ class ArticuloManageController extends Controller
             'codigo', 'nombrearticulo', 'nombrecorto', 'codbarra', 'codfamilia',
             'codsubfamilia', 'stockminimo', 'stockmaximo', 'tipoigv', 'codunidad', 'estado',
         ]));
-    }
-
-    /** Siguiente código numérico libre de la empresa (los alfanuméricos no cuentan). */
-    private function proximoCodigo(?string $ruc): string
-    {
-        $max = Articulo::where('ruc', $ruc)
-            ->pluck('codigo')
-            ->filter(fn ($c) => is_string($c) && ctype_digit($c) && strlen($c) <= 9)
-            ->map(fn ($c) => (int) $c)
-            ->max() ?? 0;
-
-        $siguiente = $max + 1;
-        while (Articulo::where('ruc', $ruc)->where('codigo', (string) $siguiente)->exists()) {
-            $siguiente++;
-        }
-
-        return (string) $siguiente;
     }
 
     private function ruc(): ?string

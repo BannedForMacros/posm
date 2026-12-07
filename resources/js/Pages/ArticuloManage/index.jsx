@@ -9,7 +9,7 @@ import { useArticulos, toast } from './hooks/useArticulos';
 import ArticuloModal from './components/ArticuloModal';
 import { ViewModal } from './components/ViewModal';
 import { customStyles } from './styles/tableStyles';
-import { codigoVisible, coincideArticulo, nombresFamilia, useFamiliasCatalogo, useUnidadesMedida } from './utils/articulo';
+import { codigoVisible, coincideArticulo, compararCodigos, nombresFamilia, useFamiliasCatalogo, useUnidadesMedida } from './utils/articulo';
 
 const ArticulosManage = () => {
   const { articulos, loading, error, fetchArticulos, eliminarArticulo } = useArticulos();
@@ -42,6 +42,7 @@ const ArticulosManage = () => {
       name: 'Código',
       selector: (row) => codigoVisible(row),
       sortable: true,
+      sortFunction: (a, b) => compararCodigos(codigoVisible(a), codigoVisible(b)),
       width: '150px',
       cell: (row) => <span className="font-mono text-sm">{codigoVisible(row)}</span>,
     },

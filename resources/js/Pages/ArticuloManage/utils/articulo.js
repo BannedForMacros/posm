@@ -27,6 +27,10 @@ export const limpiarCantidad = (valor) => {
 /** Código que el usuario ve: el libre; si no existe, el ID interno. */
 export const codigoVisible = (art) => art?.codigo || String(art?.codarticulo ?? '');
 
+/** Orden natural de códigos: 1, 2, 10, 0001999, A-01… (los numéricos por su valor). */
+export const compararCodigos = (a, b) =>
+  String(a ?? '').localeCompare(String(b ?? ''), 'es', { numeric: true, sensitivity: 'base' });
+
 /** Búsqueda por código, código de barras o nombre (sin distinguir mayúsculas). */
 export const coincideArticulo = (art, filtro) => {
   const f = String(filtro ?? '').trim().toLowerCase();

@@ -57,7 +57,9 @@ const ArticuloForm = ({
         error={errores.codigo}
         ayuda={
           modo === 'crear'
-            ? `Libre: letras, números y - _ . /${codigoSugerido ? ` · Vacío = ${codigoSugerido}` : ''}`
+            ? codigoSugerido
+              ? `Déjalo vacío para usar el correlativo ${codigoSugerido}, o escribe uno propio`
+              : 'Vacío = correlativo automático · o escribe uno propio'
             : 'Letras, números y - _ . /'
         }
       >
@@ -65,7 +67,7 @@ const ArticuloForm = ({
           type="text"
           className={clase(errores.codigo, 'font-mono uppercase tracking-wide')}
           value={valores.codigo ?? ''}
-          placeholder={codigoSugerido ? `Automático: ${codigoSugerido}` : 'Ej. A-001'}
+          placeholder={codigoSugerido ? `Correlativo: ${codigoSugerido}` : 'Automático'}
           maxLength={MAX_CODIGO}
           autoComplete="off"
           spellCheck={false}

@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   Store,
+  UserRound,
   Users,
   X,
 } from 'lucide-react';
@@ -45,6 +46,7 @@ const NAV_ITEMS = [
       { label: 'Artículos (CRUD)', href: '/articulos-manage', icon: Boxes },
       { label: 'Familias', href: '/familias', icon: FolderTree },
       { label: 'Unidades de medida', href: '/unidades-medida', icon: Ruler },
+      { label: 'Clientes', href: '/clientes', icon: UserRound },
       { label: 'Proveedores', href: '/proveedores', icon: Users },
       { label: 'Sucursales', href: '/sucursales', icon: Building2 },
       { label: 'Almacenes', href: '/almacenes', icon: Building },

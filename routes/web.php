@@ -399,6 +399,11 @@ Route::prefix('api/ventas')->group(function () {
 });
 
 // Clientes: busca en la empresa y, si no existe, consulta SUNAT/RENIEC (API DBPeru).
+Route::get('/clientes', fn () => Inertia::render('Clientes/index'))->name('clientes.index');
+Route::get('/api/clientes', [ClienteController::class, 'index'])->name('api.clientes.index');
+Route::post('/api/clientes', [ClienteController::class, 'store'])->name('api.clientes.store');
+Route::put('/api/clientes/{id}', [ClienteController::class, 'update'])->name('api.clientes.update');
+Route::delete('/api/clientes/{id}', [ClienteController::class, 'destroy'])->name('api.clientes.destroy');
 Route::get('/api/clientes/buscar', [ClienteController::class, 'buscar'])
      ->middleware('throttle:30,1')
      ->name('api.clientes.buscar');

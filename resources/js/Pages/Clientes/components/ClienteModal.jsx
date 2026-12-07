@@ -1,0 +1,201 @@
+// Registrar/editar cliente. Al escribir el DNI/RUC se consultan sus datos en SUNAT/RENIEC.
+// Lo usan el mantenedor de clientes y "Nueva venta".
+import React, { useEffect, useRef, useState } from 'react';
+import Modal from '@/Components/ui/Modal';
+import { AlertCircle, CheckCircle2, Loader2, Search } from 'lucide-react';
+import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/ArticuloForm';
+import { erroresDeServidor } from '@/Pages/ArticuloManage/utils/articulo';
+import { errorDocumento, limpiarDocumento, rucValido } from '@/Pages/Ventas/utils/venta';
+
+const input =
+  'mt-1 block w-full h-10 rounded-lg border px-3 text-gray-900 placeholder:text-gray-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-2';
+const clase = (err, extra = '') =>
+  `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-orange-500 focus:ring-orange-500/40'} ${extra}`;
+
+const VACIO = { numero_documento: '', razon_social: '', direccion: '', correo: '', telefono: '', fuente: 'manual' };
+
+export const validarCliente = (c) => {
+  const e = {};
+  const errDoc = errorDocumento(c.numero_documento, null);
+  if (!c.numero_documento) e.numero_documento = 'Ingresa el DNI (8 dígitos) o RUC (11 dígitos).';
+  else if (errDoc) e.numero_documento = errDoc;
+  if (c.razon_social.trim().length < 2) e.razon_social = 'Ingresa el nombre o razón social.';
+  if (c.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.correo.trim())) e.correo = 'El correo no es válido.';
+  if (c.telefono && !/^\+?\d{6,15}$/.test(c.telefono.replace(/[\s-]/g, ''))) e.telefono = 'Entre 6 y 15 dígitos.';
+  return e;
+};
+
+/**
+ * @param cliente   null = registrar; objeto = editar
+ * @param inicial   valores iniciales al registrar (p. ej. el documento escrito en la venta)
+ * @param onGuardado (clienteGuardado, mensaje) => void
+ */
+const ClienteModal = ({ isOpen, cliente = null, inicial = null, onClose, onGuardado }) => {
+  const editando = Boolean(cliente);
+  const [valores, setValores] = useState(VACIO);
+  const [errores, setErrores] = useState({});
+  const [guardando, setGuardando] = useState(false);
+  const [errorGeneral, setErrorGeneral] = useState('');
+  const [consulta, setConsulta] = useState({ tipo: 'idle', mensaje: '' });
+  const ultimo = useRef('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setValores(editando
+      ? Object.fromEntries(Object.keys(VACIO).map((k) => [k, cliente[k] ?? VACIO[k]]))
+      : { ...VACIO, ...(inicial ?? {}) });
+    setErrores({});
+    setErrorGeneral('');
+    setConsulta({ tipo: 'idle', mensaje: '' });
+    ultimo.current = editando ? cliente.numero_documento : '';
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, cliente]);
+
+  const cambiar = (campo, valor) => {
+    setValores((p) => ({ ...p, [campo]: valor }));
+    setErrores((p) => (p[campo] ? { ...p, [campo]: undefined } : p));
+  };
+
+  const consultar = async (doc) => {
+    if (!doc || doc === ultimo.current || errorDocumento(doc, null)) return;
+    ultimo.current = doc;
+    setConsulta({ tipo: 'buscando', mensaje: 'Consultando…' });
+    try {
+      const r = await fetch(`/api/clientes/buscar?documento=${doc}`, { headers: { Accept: 'application/json' } });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data.fuente === 'local' && !editando) {
+        setErrores((p) => ({ ...p, numero_documento: 'Ya hay un cliente registrado con ese documento.' }));
+        setConsulta({ tipo: 'idle', mensaje: '' });
+      } else if (r.ok) {
+        const c = data.cliente;
+        setValores((p) => ({
+          ...p,
+          razon_social: c.razon_social ?? p.razon_social,
+          direccion: c.direccion ?? p.direccion,
+          fuente: data.fuente === 'consulta' ? 'consulta' : p.fuente,
+        }));
+        const aviso = c.estado && c.estado !== 'ACTIVO' ? ` · Contribuyente ${c.estado}` : '';
+        setConsulta({ tipo: aviso ? 'aviso' : 'ok', mensaje: `Datos de SUNAT/RENIEC${aviso}` });
+      } else {
+        setConsulta({ tipo: 'aviso', mensaje: data.message || 'No se encontró. Ingresa los datos manualmente.' });
+      }
+    } catch {
+      setConsulta({ tipo: 'aviso', mensaje: 'No se pudo consultar. Ingresa los datos manualmente.' });
+    }
+  };
+
+  // RUC válido: se consulta solo; DNI: tras una pausa (8 dígitos pueden ser el inicio de un RUC).
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const doc = valores.numero_documento;
+    if (doc.length === 11 && rucValido(doc)) {
+      consultar(doc);
+      return undefined;
+    }
+    if (doc.length === 8) {
+      const t = setTimeout(() => consultar(doc), 700);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [valores.numero_documento, isOpen]);
+
+  const guardar = async (e) => {
+    e?.preventDefault();
+    // Este modal se abre dentro del formulario de venta: los eventos de React atraviesan el
+    // portal, así que se cortan aquí para no enviar también la venta.
+    e?.stopPropagation();
+    if (guardando) return;
+    const locales = validarCliente(valores);
+    if (Object.keys(locales).length) {
+      setErrores(locales);
+      return;
+    }
+    setGuardando(true);
+    setErrorGeneral('');
+    try {
+      const r = await fetch(editando ? `/api/clientes/${cliente.id}` : '/api/clientes', {
+        method: editando ? 'PUT' : 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(valores),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok) onGuardado?.(data.data, data.message);
+      else if (r.status === 422) setErrores(erroresDeServidor(data));
+      else setErrorGeneral(data.message || `Error ${r.status} al guardar.`);
+    } catch {
+      setErrorGeneral('No se pudo conectar con el servidor.');
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const Icono = { buscando: Loader2, ok: CheckCircle2, aviso: AlertCircle }[consulta.tipo];
+  const color = { buscando: 'text-gray-500', ok: 'text-green-600', aviso: 'text-amber-600' }[consulta.tipo];
+
+  return (
+    <Modal isOpen={isOpen} onClose={guardando ? () => {} : onClose} title={editando ? 'Editar cliente' : 'Registrar cliente'}>
+      <form onSubmit={guardar} noValidate className="space-y-4 p-1"
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); }}>
+        {errorGeneral && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{errorGeneral}</div>
+        )}
+
+        <div>
+          <Campo label="DNI / RUC" requerido error={errores.numero_documento}>
+            <div className="relative mt-1">
+              <input
+                autoFocus
+                inputMode="numeric"
+                className={clase(errores.numero_documento, 'mt-0 pr-11 font-mono tabular-nums')}
+                value={valores.numero_documento}
+                maxLength={11}
+                placeholder="8 u 11 dígitos"
+                onChange={(e) => {
+                  cambiar('numero_documento', limpiarDocumento(e.target.value));
+                  setConsulta({ tipo: 'idle', mensaje: '' });
+                }}
+              />
+              <button type="button" aria-label="Consultar en SUNAT/RENIEC" title="Consultar"
+                onClick={() => { ultimo.current = ''; consultar(valores.numero_documento); }}
+                className="absolute right-1 top-1 flex h-8 w-9 items-center justify-center rounded-md text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-800">
+                <Search className="h-4 w-4" />
+              </button>
+            </div>
+          </Campo>
+          {consulta.tipo !== 'idle' && !errores.numero_documento && (
+            <p className={`mt-1 flex items-center gap-1.5 text-xs ${color}`} role="status">
+              {Icono && <Icono className={`h-3.5 w-3.5 ${consulta.tipo === 'buscando' ? 'animate-spin' : ''}`} />}
+              {consulta.mensaje}
+            </p>
+          )}
+        </div>
+
+        <Campo label="Nombre / Razón social" requerido error={errores.razon_social}>
+          <input className={clase(errores.razon_social)} value={valores.razon_social} maxLength={150}
+            onChange={(e) => cambiar('razon_social', e.target.value)} />
+        </Campo>
+
+        <Campo label="Dirección" error={errores.direccion} ayuda="Opcional">
+          <input className={clase(errores.direccion)} value={valores.direccion} maxLength={150}
+            onChange={(e) => cambiar('direccion', e.target.value)} />
+        </Campo>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Campo label="Correo" error={errores.correo} ayuda="Opcional · Para enviar comprobantes">
+            <input type="email" className={clase(errores.correo)} value={valores.correo} maxLength={150} placeholder="cliente@correo.com"
+              onChange={(e) => cambiar('correo', e.target.value)} />
+          </Campo>
+          <Campo label="Teléfono" error={errores.telefono} ayuda="Opcional">
+            <input type="tel" inputMode="tel" className={clase(errores.telefono, 'tabular-nums')} value={valores.telefono} maxLength={16}
+              placeholder="987654321" onChange={(e) => cambiar('telefono', e.target.value.replace(/[^\d+]/g, ''))} />
+          </Campo>
+        </div>
+
+        <PieFormulario onCancelar={onClose} onGuardar={guardar} guardando={guardando} textoGuardar={editando ? 'Guardar cambios' : 'Registrar cliente'} />
+      </form>
+    </Modal>
+  );
+};
+
+export default ClienteModal;

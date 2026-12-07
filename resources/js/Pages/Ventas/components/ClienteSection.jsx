@@ -1,8 +1,9 @@
 // Datos del cliente: al ingresar el DNI/RUC se recuperan sus datos guardados o, si es
 // nuevo, se consultan en SUNAT/RENIEC (API DBPeru). Siempre se pueden corregir a mano.
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Loader2, Search, AlertCircle } from 'lucide-react';
+import { CheckCircle2, Loader2, Search, AlertCircle, UserPlus } from 'lucide-react';
 import { Campo } from '@/Pages/ArticuloManage/components/ArticuloForm';
+import ClienteModal from '@/Pages/Clientes/components/ClienteModal';
 import { FACTURA, errorDocumento, limpiarDocumento, rucValido } from '../utils/venta';
 
 const input =
@@ -12,6 +13,7 @@ const clase = (err, extra = '') =>
 
 const ClienteSection = ({ codDocumento, cliente, onCambio, errores = {} }) => {
   const [estado, setEstado] = useState({ tipo: 'idle', mensaje: '' }); // idle | buscando | ok | aviso | error
+  const [registrando, setRegistrando] = useState(false);
   const ultimoBuscado = useRef('');
   const esFactura = codDocumento === FACTURA;
 
@@ -83,7 +85,16 @@ const ClienteSection = ({ codDocumento, cliente, onCambio, errores = {} }) => {
 
   return (
     <fieldset className="space-y-3">
-      <legend className="mb-1 text-sm font-semibold text-gray-800">Cliente</legend>
+      <div className="mb-1 flex items-center justify-between">
+        <legend className="text-sm font-semibold text-gray-800">Cliente</legend>
+        <button
+          type="button"
+          onClick={() => setRegistrando(true)}
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-orange-600 transition-colors duration-150 hover:bg-orange-50"
+        >
+          <UserPlus className="h-3.5 w-3.5" /> Registrar cliente
+        </button>
+      </div>
 
       <Campo
         label={esFactura ? 'RUC' : 'DNI / RUC'}
@@ -149,6 +160,22 @@ const ClienteSection = ({ codDocumento, cliente, onCambio, errores = {} }) => {
           onChange={(e) => onCambio({ cliente_direccion: e.target.value })}
         />
       </Campo>
+      <ClienteModal
+        isOpen={registrando}
+        inicial={cliente.cliente_documento ? { numero_documento: cliente.cliente_documento } : null}
+        onClose={() => setRegistrando(false)}
+        onGuardado={(c) => {
+          setRegistrando(false);
+          ultimoBuscado.current = c.numero_documento;
+          onCambio({
+            cliente_documento: c.numero_documento,
+            cliente_nombre: c.razon_social ?? '',
+            cliente_direccion: c.direccion ?? '',
+            cliente_fuente: 'local',
+          });
+          setEstado({ tipo: 'ok', mensaje: 'Cliente registrado' });
+        }}
+      />
     </fieldset>
   );
 };

@@ -10,7 +10,7 @@ class Cliente extends Model
     protected $table = 'clientes';
 
     protected $fillable = [
-        'ruc_empresa', 'tipo_documento', 'numero_documento', 'razon_social', 'direccion', 'correo', 'fuente',
+        'ruc_empresa', 'tipo_documento', 'numero_documento', 'razon_social', 'direccion', 'correo', 'telefono', 'fuente',
     ];
 
     public function scopeDeEmpresa($query, ?string $ruc)

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Almacen;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -19,13 +20,17 @@ public function index()
         $facturaciones = DB::table('facturacion')
             ->join('proveedores', 'facturacion.cod_proveedor', '=', 'proveedores.id')
             ->leftJoin('tipo_documento', 'facturacion.tipo_documento', '=', 'tipo_documento.id')
+            ->leftJoin('almacen', 'facturacion.almacen_id', '=', 'almacen.id')
+            ->leftJoin('sucursal', 'facturacion.sucursal_id', '=', 'sucursal.id')
             ->where('facturacion.estado', 1)
             ->where('proveedores.user_ruc', $rucUsuario)
             ->select(
                 'facturacion.*',
                 'proveedores.razon_social as nombre_proveedor',
                 'proveedores.ruc as ruc_proveedor',
-                'tipo_documento.descripcion as tipo_documento_descripcion'
+                'tipo_documento.descripcion as tipo_documento_descripcion',
+                'almacen.nombre as almacen_nombre',
+                'sucursal.nombre as sucursal_nombre'
             )
             ->orderBy('facturacion.created_at', 'desc')
             ->get();
@@ -63,6 +68,17 @@ public function index()
             'almacen_id'       => 'required_if:generar_almacen,true|integer',
         ]);
 
+        // El almacén debe ser de la empresa: se guarda en la compra y recibe el stock.
+        $almacen = $request->filled('almacen_id')
+            ? Almacen::deEmpresa(auth()->user()->ruc)->firstWhere('id', (int) $request->almacen_id)
+            : null;
+        if ($request->filled('almacen_id') && ! $almacen) {
+            return response()->json([
+                'message' => 'El almacén no pertenece a la empresa.',
+                'errors' => ['almacen_id' => ['El almacén no pertenece a la empresa.']],
+            ], 422);
+        }
+
         try {
             DB::beginTransaction();
 
@@ -76,6 +92,12 @@ public function index()
                 $request->valor_compra
             ]);
             $facturacion_id = $result[0]->id;
+            if ($almacen) {
+                DB::table('facturacion')->where('id', $facturacion_id)->update([
+                    'almacen_id' => $almacen->id,
+                    'sucursal_id' => $almacen->sucursal_id,
+                ]);
+            }
 
             // 2) Crear los detalles vía SP
             foreach ($request->detalles as $detalle) {
@@ -220,6 +242,12 @@ public function index()
                 return response()->json(['error' => 'Facturación no encontrada o inactiva'], 404);
             }
             $fact = $factArr[0];
+            $ubicacion = DB::table('facturacion as f')
+                ->leftJoin('almacen as a', 'a.id', '=', 'f.almacen_id')
+                ->leftJoin('sucursal as s', 's.id', '=', 'f.sucursal_id')
+                ->where('f.id', $id)
+                ->first(['f.almacen_id', 'a.nombre as almacen_nombre', 's.nombre as sucursal_nombre']);
+            $fact = (object) array_merge((array) $fact, (array) $ubicacion);
 
             // Obtener detalles
             $detalles = DB::select("SELECT * FROM sp_obtenerDetallesFacturacion(?)", [$id]);

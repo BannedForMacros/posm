@@ -119,6 +119,12 @@ const ViewModal = ({ isOpen, onClose, compra }) => {
                 <span className="font-semibold">Tipo de Documento: </span>
                 {tipoDocumentoDescripcion}
               </p>
+              <p className="text-gray-700">
+                <span className="font-semibold">Almacén de ingreso: </span>
+                {compra.almacen_nombre
+                  ? `${compra.almacen_nombre}${compra.sucursal_nombre ? ` · ${compra.sucursal_nombre}` : ''}`
+                  : <span className="text-gray-400">No registrado</span>}
+              </p>
               {/* Se quita el campo "Estado" y la "Fecha" que había antes */}
             </div>
           </div>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Almacen;
 use App\Models\Cliente;
 use App\Models\SerieDocumento;
 use App\Models\WarehouseDocument;
@@ -442,13 +443,6 @@ class VentasController extends Controller
     /** Almacenes activos de la empresa (vía sucursal_almacen → sucursal). */
     private function almacenesDeEmpresa(?string $ruc): Collection
     {
-        return DB::table('almacen as a')
-            ->join('sucursal_almacen as sa', 'sa.almacen_id', '=', 'a.id')
-            ->join('sucursal as s', 's.id', '=', 'sa.sucursal_id')
-            ->where('s.user_ruc', $ruc)
-            ->where('a.estado', 1)->where('sa.estado', 1)->where('s.estado', 1)
-            ->orderBy('a.nombre')
-            ->distinct()
-            ->get(['a.id', 'a.nombre']);
+        return Almacen::deEmpresa($ruc)->map(fn ($a) => (object) ['id' => $a->id, 'nombre' => $a->nombre]);
     }
 }

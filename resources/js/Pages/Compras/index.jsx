@@ -121,6 +121,18 @@ export default function Index() {
       sortable: true,
     },
     {
+      name: 'Almacén',
+      selector: row => row.almacen_nombre || '',
+      cell: row => (row.almacen_nombre ? (
+        <div>
+          <div className="font-medium">{row.almacen_nombre}</div>
+          {row.sucursal_nombre && <div className="text-xs text-gray-500">{row.sucursal_nombre}</div>}
+        </div>
+      ) : <span className="text-xs text-gray-400">Sin almacén</span>),
+      grow: 1.5,
+      sortable: true,
+    },
+    {
       // Aumentamos el width para que quepa "Valor Compra"
       name: 'Valor Compra',
       cell: row => {

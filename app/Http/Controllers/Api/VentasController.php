@@ -148,6 +148,7 @@ class VentasController extends Controller
             }
 
             $ahora = now();
+            $local = $this->sucursalDeAlmacen($ruc, $datos['almacen_id']);
             DB::table('ventas')->insert([
                 'COD_DOCUMENTO' => $cod,
                 'SERI_VENTA' => $serie,
@@ -170,6 +171,14 @@ class VentasController extends Controller
                 'DIRECCIONCLI' => $cliente['direccion'],
                 'NUMEROITEMS' => (string) count($totales['lineas']),
                 'CODALMACEN' => (string) $datos['almacen_id'],
+                // Establecimiento emisor (facturación electrónica)
+                'CODIGOSUCURSAL' => $local?->cod_establecimiento,
+                'NOMBRESUCURSAL' => $local?->nombre,
+                'DIRECCIONSUCURSAL' => $local?->direccion,
+                'DEPARTAMENTOSUCURSAL' => $local?->departamento,
+                'PROVINCIASUCURSAL' => $local?->provincia,
+                'DISTRITOSUCURSAL' => $local?->distrito,
+                'UBIGEOSUCURSAL' => $local?->ubigeo,
             ]);
 
             foreach ($totales['lineas'] as $i => $linea) {
@@ -418,6 +427,16 @@ class VentasController extends Controller
         if ($faltantes->isNotEmpty()) {
             throw ValidationException::withMessages(['detalles' => 'Stock insuficiente — '.$faltantes->implode('; ')]);
         }
+    }
+
+    /** Sucursal (establecimiento) a la que pertenece el almacén. */
+    private function sucursalDeAlmacen(string $ruc, int $almacenId): ?object
+    {
+        return DB::table('sucursal as s')
+            ->join('sucursal_almacen as sa', 'sa.sucursal_id', '=', 's.id')
+            ->where('sa.almacen_id', $almacenId)->where('s.user_ruc', $ruc)->where('sa.estado', 1)
+            ->orderBy('s.id')
+            ->first(['s.nombre', 's.direccion', 's.cod_establecimiento', 's.ubigeo', 's.departamento', 's.provincia', 's.distrito']);
     }
 
     /** Almacenes activos de la empresa (vía sucursal_almacen → sucursal). */

@@ -165,7 +165,9 @@ Route::prefix('api/dashboard')->group(function () {
     });
         // Vista Inertia para sucursales
         Route::get('/sucursales', function() {
-            return Inertia::render('Sucursales/index');
+            return Inertia::render('Sucursales/index', [
+                'departamentos' => \App\Support\Ubigeo::departamentos(),
+            ]);
         })->name('sucursales.index');
     
         // API Sucursales

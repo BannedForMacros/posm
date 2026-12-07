@@ -125,7 +125,9 @@ trait CreaEsquemaNegocio
             $t->string('RUCEMPRESA', 11);
             $t->integer('ID_CLIENTE')->nullable();
             foreach (['FEMI_VENTA', 'HORAEMISION', 'CREA_USUARIO', 'TIPODOCUMENTOCLI', 'NUMERODOCUMENTOCLI',
-                'RAZONSOCIALCLI', 'DIRECCIONCLI', 'CORREOCLI', 'NUMEROITEMS', 'CODALMACEN'] as $c) {
+                'RAZONSOCIALCLI', 'DIRECCIONCLI', 'CORREOCLI', 'NUMEROITEMS', 'CODALMACEN', 'CODIGOSUCURSAL',
+                'NOMBRESUCURSAL', 'DIRECCIONSUCURSAL', 'DEPARTAMENTOSUCURSAL', 'PROVINCIASUCURSAL', 'DISTRITOSUCURSAL',
+                'UBIGEOSUCURSAL'] as $c) {
                 $t->string($c, 150)->nullable();
             }
             foreach (['TNETO_VENTA', 'TDES_VENTA', 'IMPU_VENTA', 'TOTAL_VENTA', 'TCAMB_VENTA'] as $c) {

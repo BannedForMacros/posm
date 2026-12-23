@@ -1,408 +1,195 @@
-import React, { useState, useEffect } from 'react';
+// Panel de inicio. Quien cobra con cierre a ciegas ve un inicio sin montos en vez de las cifras.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Head, Link, usePage } from '@inertiajs/react';
+import { BarChart3, ScanBarcode, ShoppingCart, UserRound, Wallet } from 'lucide-react';
 import MainLayout from '@/Layouts/MainLayout';
-import axios from 'axios';
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  ArcElement,
-  Title,
-  Tooltip,
-  Legend
-} from 'chart.js';
-import { Bar, Doughnut } from 'react-chartjs-2';
+import { cn } from '@/lib/utils';
+import { AvisoError, Entrada, claseBoton, claseInput } from '@/Pages/Caja/components/comunes';
+import { cuando, pedir } from '@/Pages/Caja/utils/caja';
+import Barras from '@/Pages/Reportes/components/Barras';
+import Panel, { Esqueleto } from '@/Pages/Reportes/components/Panel';
+import Tabla, { Proporcion } from '@/Pages/Reportes/components/Tabla';
+import { MESES, hoy, mesCorto, numero, parte, soles } from '@/Pages/Reportes/utils/reportes';
 
-// Íconos para las tarjetas
-import {
-  CurrencyDollarIcon,
-  DocumentTextIcon,
-  ChartBarIcon,
-  UserGroupIcon
-} from '@heroicons/react/24/outline';
-
-// Registrar componentes de Chart.js
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  ArcElement,
-  Title,
-  Tooltip,
-  Legend
+const Cifra = ({ nombre, valor }) => (
+  <div className="min-w-0">
+    <dt className="text-[15px] text-slate-600">{nombre}</dt>
+    <dd className="break-words text-2xl font-semibold text-slate-950">{valor}</dd>
+  </div>
 );
 
-/**
- * Función para formatear un número:
- * - Si es entero, lo muestra sin decimales
- * - Si tiene parte decimal, muestra 2 decimales
- */
-function formatNumber(value) {
-  if (value == null) return "0";
-  const num = parseFloat(value);
-  return Number.isInteger(num) ? num.toString() : num.toFixed(2);
-}
-
-// Componente de tarjeta (stats)
-function StatCard({ title, value, icon: Icon, color }) {
-  return (
-    <div className="bg-white rounded-lg shadow p-4 flex items-center">
-      <div className={`p-3 rounded-full ${color} bg-opacity-10 mr-4`}>
-        <Icon className={`h-6 w-6 ${color.replace('bg-', 'text-')}`} />
-      </div>
-      <div>
-        <p className="text-gray-500 text-sm font-medium">{title}</p>
-        <p className="text-2xl font-bold text-gray-900">{value}</p>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Componente para la gráfica "Top Artículos" en barras horizontales
- */
-function TopArticulosChart({ data }) {
-  // data => array con { Articulo, CantidadVendida }
-  // Ordenamos desc
-  const sorted = [...data].sort((a, b) => {
-    const valA = parseFloat(a.CantidadVendida) || 0;
-    const valB = parseFloat(b.CantidadVendida) || 0;
-    return valB - valA; // mayor primero
-  });
-
-  const chartData = {
-    labels: sorted.map(item => item.Articulo || 'Sin nombre'),
-    datasets: [
-      {
-        label: 'Cantidad Vendida',
-        data: sorted.map(item => parseFloat(item.CantidadVendida) || 0),
-        backgroundColor: 'rgba(31,90,224,0.85)',
-        borderColor: '#1a49bd',
-        borderWidth: 1
-      }
-    ]
-  };
-
-  const chartOptions = {
-    indexAxis: 'y', // barras horizontales
-    responsive: true,
-    maintainAspectRatio: false,
-    scales: {
-      x: { beginAtZero: true }
-    },
-    plugins: {
-      legend: { display: true, position: 'top' }
-    }
-  };
-
-  return (
-    <div style={{ height: '400px' }}>
-      <Bar data={chartData} options={chartOptions} />
-    </div>
-  );
-}
-
-/**
- * Componente para la gráfica "Ventas por Sucursal" en barras horizontales
- */
-function VentasPorSucursalChart({ data }) {
-  // data => array con { Sucursal, MontoTotal }
-  // Ordenar desc
-  const sorted = [...data].sort((a, b) => {
-    const valA = parseFloat(a.MontoTotal) || 0;
-    const valB = parseFloat(b.MontoTotal) || 0;
-    return valB - valA;
-  });
-
-  const chartData = {
-    labels: sorted.map(item => item.Sucursal || 'N/A'),
-    datasets: [
-      {
-        label: 'MontoTotal',
-        data: sorted.map(item => parseFloat(item.MontoTotal) || 0),
-        backgroundColor: 'rgba(31,90,224,0.85)',
-        borderColor: '#1a49bd',
-        borderWidth: 1
-      }
-    ]
-  };
-
-  const chartOptions = {
-    indexAxis: 'y', // barras horizontales
-    responsive: true,
-    maintainAspectRatio: false,
-    scales: {
-      x: { beginAtZero: true }
-    },
-    plugins: {
-      legend: { display: true, position: 'top' }
-    }
-  };
-
-  return (
-    <div style={{ height: '400px' }}>
-      <Bar data={chartData} options={chartOptions} />
-    </div>
-  );
-}
-
-export default function Dashboard() {
-  // Filtros: 
-  // Se inicia el mes en null ("Todos Meses") y el año con el año actual
-  const [selectedMonth, setSelectedMonth] = useState(null);
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-
-  // Carga y error
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  // Data
-  const [stats, setStats] = useState({
-    total_ventas: 0,
-    total_transacciones: 0,
-    promedio_venta: 0,
-    clientes_unicos: 0
-  });
-  const [ventasPorDia, setVentasPorDia] = useState([]);
-  const [ventasPorFormaPago, setVentasPorFormaPago] = useState([]);
-  const [topArticulos, setTopArticulos] = useState([]);
-
-  // NUEVO: Estado para Ventas por Sucursal
-  const [ventasPorSucursal, setVentasPorSucursal] = useState([]);
-
-  useEffect(() => {
-    fetchDashboardData();
-  }, [selectedMonth, selectedYear]);
-
-  const fetchDashboardData = async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const params = {};
-      if (selectedMonth !== null) params.mes = selectedMonth;
-      if (selectedYear !== null) params.anio = selectedYear;
-      params.limite = 10; // top 10 artículos
-
-      // Llamada al endpoint
-      const response = await axios.get('/api/dashboard/graficos', { params });
-      if (response.data.success) {
-        const {
-          stats = {},
-          ventasPorDia = [],
-          ventasPorFormaPago = [],
-          topArticulos = [],
-          ventasPorSucursal = []
-        } = response.data.data || {};
-
-        setStats(stats);
-        setVentasPorDia(ventasPorDia);
-        setVentasPorFormaPago(ventasPorFormaPago);
-        setTopArticulos(topArticulos);
-        // Guardar la nueva data
-        setVentasPorSucursal(ventasPorSucursal);
-      } else {
-        throw new Error(response.data.message || 'Error al cargar datos');
-      }
-    } catch (err) {
-      console.error('Error:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Gráfica Ventas por Día
-  const barData = {
-    labels: ventasPorDia.map(item => `Día ${item.Dia || ''}`),
-    datasets: [
-      {
-        label: 'Ventas por Día',
-        data: ventasPorDia.map(item => parseFloat(item.MontoTotal) || 0),
-        backgroundColor: 'rgba(31,90,224,0.85)',
-        borderColor: '#1a49bd',
-        borderWidth: 1
-      }
-    ]
-  };
-  const barOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    scales: {
-      y: { beginAtZero: true }
-    },
-    plugins: {
-      legend: { display: true, position: 'top' }
-    }
-  };
-
-  // Gráfica Ventas por Forma de Pago
-  const doughnutData = {
-    labels: ventasPorFormaPago.map(item => item.FormaPago || 'N/A'),
-    datasets: [
-      {
-        label: 'Forma de Pago',
-        data: ventasPorFormaPago.map(item => parseFloat(item.MontoTotal) || 0),
-        backgroundColor: [
-          '#1f5ae0', '#0f172a', '#93bbfd', '#64748b', '#1b3f98', '#cbd5e1'
-        ]
-      }
-    ]
-  };
-  const doughnutOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: { display: true, position: 'right' }
-    }
-  };
-
-  // Generación dinámica de opciones para años
-  const currentYear = new Date().getFullYear();
-  const startYear = 2020;
-  const yearOptions = [];
-  for (let year = startYear; year <= currentYear; year++) {
-    yearOptions.push(year);
+const Montos = ({ datos, periodo }) => {
+  const { stats, ventasPorDia, ventasPorMes, ventasPorFormaPago, topArticulos, ventasPorSucursal } = datos;
+  if (!stats.total_transacciones && !stats.devoluciones) {
+    return (
+      <Panel>
+        <div className="py-10 text-center">
+          <p className="text-lg font-semibold text-slate-950">No hay ventas en este periodo</p>
+          <p className="mt-1 text-base text-slate-600">Elige otro mes o registra la primera venta.</p>
+          <Link href="/pos" className={claseBoton('primario', 'mt-5')}><ScanBarcode className="h-[18px] w-[18px]" aria-hidden="true" /> Vender</Link>
+        </div>
+      </Panel>
+    );
   }
+  const unMes = periodo.mes && periodo.anio;
+  const mes = periodo.mes ? MESES[periodo.mes].toLowerCase() : '';
+  const puntos = unMes
+    ? ventasPorDia.map((d) => ({ nombre: String(d.Dia), detalle: `${d.Dia} de ${mes}`, valor: d.MontoTotal }))
+    : ventasPorMes.map((m) => ({ nombre: mesCorto(m.Mes), valor: m.MontoTotal }));
+  const mayor = topArticulos[0]?.CantidadVendida ?? 0;
+
+  return (
+    <div className="space-y-4 sm:space-y-6">
+      <section aria-label="Resumen" className="grid gap-6 rounded-xl bg-white p-4 shadow-sm sm:p-6 lg:grid-cols-[minmax(280px,2fr)_5fr]">
+        <div>
+          <h2 className="text-base font-medium text-slate-600">Total de ventas</h2>
+          <p className="mt-1 break-words text-4xl font-bold tracking-tight text-slate-950 2xl:text-5xl">{soles(stats.total_ventas)}</p>
+          {stats.devoluciones > 0 && <p className="mt-2 text-[15px] text-slate-600">Ya descuenta {soles(stats.devoluciones)} en devoluciones.</p>}
+        </div>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-slate-200 pt-5 sm:grid-cols-3 lg:content-center lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+          <Cifra nombre="Número de ventas" valor={numero(stats.total_transacciones)} />
+          <Cifra nombre="Promedio por venta" valor={soles(stats.promedio_venta)} />
+          <Cifra nombre="Clientes distintos" valor={numero(stats.clientes_unicos)} />
+        </dl>
+      </section>
+
+      {/* Dos columnas independientes: así la tabla corta no deja un hueco junto a la larga. */}
+      <div className="grid items-start gap-4 sm:gap-6 xl:grid-cols-[3fr_2fr]">
+        <div className="min-w-0 space-y-4 sm:space-y-6">
+          <Panel titulo={unMes ? 'Ventas por día' : 'Ventas por mes'} detalle="En soles">
+            <Barras puntos={puntos} descripcion={`Ventas por ${unMes ? 'día' : 'mes'}: ${puntos.map((p) => `${p.nombre}, ${soles(p.valor)}`).join('; ')}`} />
+          </Panel>
+          <Panel titulo="Artículos más vendidos" detalle="Por cantidad">
+            <Tabla nombre="Artículos más vendidos" ordenar={false} filas={topArticulos} claveFila={(f) => f.Articulo} vacio="Las ventas de este periodo no tienen detalle de artículos." columnas={[
+              { clave: 'Articulo', titulo: 'Artículo' },
+              { clave: 'barra', titulo: 'Cantidad', ancha: true, ancho: '32%', celda: (f) => (
+                <span className="flex items-center gap-3">
+                  <span className="h-2 min-w-[48px] flex-1 overflow-hidden rounded-full bg-marca-100" aria-hidden="true"><span className="block h-full rounded-full bg-marca-600" style={{ width: `${parte(f.CantidadVendida, mayor)}%` }} /></span>
+                  <span className="w-16 shrink-0 text-right tabular-nums">{numero(f.CantidadVendida, 2)}</span>
+                </span>
+              ) },
+              { clave: 'MontoTotal', titulo: 'Monto', tipo: 'soles', principal: true },
+            ]} />
+          </Panel>
+        </div>
+        <div className="min-w-0 space-y-4 sm:space-y-6">
+          <Panel titulo="Ventas por forma de pago">
+            <Tabla nombre="Ventas por forma de pago" ordenar={false} filas={ventasPorFormaPago} claveFila={(f) => f.FormaPago} vacio="No hay pagos registrados." columnas={[
+              { clave: 'FormaPago', titulo: 'Forma de pago' },
+              { clave: 'MontoTotal', titulo: 'Monto', tipo: 'soles', total: soles(stats.total_ventas), principal: true },
+              { clave: 'parte', titulo: 'Parte del total', ancha: true, ancho: '36%', celda: (f) => <Proporcion valor={parte(f.MontoTotal, stats.total_ventas)} /> },
+            ]} />
+          </Panel>
+          <Panel titulo="Ventas por sucursal">
+            <Tabla nombre="Ventas por sucursal" ordenar={false} filas={ventasPorSucursal} claveFila={(f) => f.Sucursal ?? ''} vacio="No hay ventas." columnas={[
+              { clave: 'Sucursal', titulo: 'Sucursal', celda: (f) => f.Nombre || f.Sucursal || 'Sin sucursal' },
+              { clave: 'MontoTotal', titulo: 'Monto', tipo: 'soles', total: soles(stats.total_ventas), principal: true },
+              { clave: 'parte', titulo: 'Parte del total', ancha: true, ancho: '36%', celda: (f) => <Proporcion valor={parte(f.MontoTotal, stats.total_ventas)} /> },
+            ]} />
+          </Panel>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** Inicio para quien cobra: su turno y vender. Ningún monto. */
+const InicioCaja = () => {
+  const { auth } = usePage().props;
+  const [caja, setCaja] = useState({ turno: null, error: null, cargando: true });
+  const cargar = useCallback(async () => {
+    setCaja((c) => ({ ...c, cargando: true, error: null }));
+    const r = await pedir('/api/caja/turno-actual');
+    setCaja({ turno: r.ok ? r.data.turno : null, error: r.ok ? null : r.mensaje, cargando: false });
+  }, []);
+  useEffect(() => { cargar(); }, [cargar]);
+  const { turno, cargando, error } = caja;
+  const grande = 'min-h-[64px] flex-1 px-6 text-lg sm:flex-none sm:min-w-[220px]';
+
+  return (
+    <div className="space-y-4 sm:space-y-6">
+      <section className="rounded-xl bg-white p-5 shadow-sm sm:p-8">
+        <h1 className="break-words text-3xl font-bold tracking-tight text-slate-950">Hola, {auth.user.name.split(' ')[0]}</h1>
+        {cargando ? <div className="mt-3 h-6 w-64 rounded bg-slate-100 motion-safe:animate-pulse" role="status" aria-label="Cargando tu turno" /> : !error && (
+          <p className="mt-2 text-lg text-slate-600">
+            {turno
+              ? <><span className="font-semibold text-green-700">Tu turno está abierto</span> en {turno.caja?.nombre ?? 'tu caja'} desde {cuando(turno.abierto_en)}</>
+              : 'Aún no abres tu caja. Ábrela para empezar a vender.'}
+          </p>
+        )}
+        <AvisoError className="mt-4" onReintentar={cargar}>{error}</AvisoError>
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          <Link href={turno || error ? '/pos' : '/caja'} className={claseBoton('primario', cn(grande, cargando && 'pointer-events-none opacity-60'))} aria-disabled={cargando}>
+            {turno || error || cargando ? <><ScanBarcode className="h-6 w-6" aria-hidden="true" /> Empezar a vender</> : <><Wallet className="h-6 w-6" aria-hidden="true" /> Abrir mi caja</>}
+          </Link>
+          {(turno || error) && <Link href="/caja" className={claseBoton('borde', grande)}><Wallet className="h-6 w-6" aria-hidden="true" /> Mi turno</Link>}
+        </div>
+      </section>
+      <nav aria-label="Otras tareas" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <Link href="/ventas" className={claseBoton('suave')}><ShoppingCart className="h-[18px] w-[18px]" aria-hidden="true" /> Buscar una venta</Link>
+        <Link href="/clientes" className={claseBoton('suave')}><UserRound className="h-[18px] w-[18px]" aria-hidden="true" /> Clientes</Link>
+      </nav>
+      <p className="px-4 text-[15px] text-slate-600">Las cifras de venta las ve quien administra la empresa.</p>
+    </div>
+  );
+};
+
+const Dashboard = () => {
+  const [periodo, setPeriodo] = useState(null); // null = que lo elija el servidor
+  const [estado, setEstado] = useState({ respuesta: null, error: null, cargando: true });
+  const turno = useRef(0);
+
+  const cargar = useCallback(async (p) => {
+    const mio = ++turno.current;
+    setEstado((e) => ({ ...e, cargando: true, error: null }));
+    const q = new URLSearchParams({ limite: 10, ...(p ? { ...(p.mes && { mes: p.mes }), ...(p.anio && { anio: p.anio }) } : { predeterminado: 1 }) });
+    const r = await pedir(`/api/dashboard/graficos?${q}`);
+    if (mio !== turno.current) return; // llegó tarde: ya se pidió otro periodo
+    setEstado((e) => ({ respuesta: r.ok ? r.data : e.respuesta, error: r.ok ? null : r.mensaje, cargando: false }));
+  }, []);
+  useEffect(() => { cargar(periodo); }, [cargar, periodo]);
+
+  const { respuesta, error, cargando } = estado;
+  if (respuesta?.restringido) return <MainLayout><Head title="Inicio" /><Entrada><InicioCaja /></Entrada></MainLayout>;
+
+  const elegido = periodo ?? respuesta?.periodo ?? { mes: Number(hoy().slice(5, 7)), anio: Number(hoy().slice(0, 4)) };
+  const cambiar = (campo) => (e) => setPeriodo({ ...elegido, [campo]: e.target.value === '' ? null : Number(e.target.value) });
+  const anios = respuesta?.anios ?? [elegido.anio].filter(Boolean);
+  const esActual = elegido.mes === Number(hoy().slice(5, 7)) && elegido.anio === Number(hoy().slice(0, 4));
 
   return (
     <MainLayout>
-      <div className="container mx-auto px-4 py-6">
-        {/* Filtros */}
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-3xl font-bold text-gray-800">Dashboard</h1>
-          <div className="flex items-center gap-4">
-            <select
-              className="w-48 px-4 py-2 border rounded"  // Se asigna un ancho mayor (w-48)
-              value={selectedMonth ?? ''}
-              onChange={(e) => {
-                const val = e.target.value === '' ? null : parseInt(e.target.value);
-                setSelectedMonth(val);
-              }}
-            >
-              <option value="">Todos los Meses</option>
-              <option value="1">Enero</option>
-              <option value="2">Febrero</option>
-              <option value="3">Marzo</option>
-              <option value="4">Abril</option>
-              <option value="5">Mayo</option>
-              <option value="6">Junio</option>
-              <option value="7">Julio</option>
-              <option value="8">Agosto</option>
-              <option value="9">Septiembre</option>
-              <option value="10">Octubre</option>
-              <option value="11">Noviembre</option>
-              <option value="12">Diciembre</option>
-            </select>
-
-            {/* Se inserta la palabra "del" entre ambos selects */}
-            <span className="self-center">del</span>
-
-            <select
-              className="px-7 py-2 border rounded"
-              value={selectedYear ?? ''}
-              onChange={(e) => {
-                const val = e.target.value === '' ? null : parseInt(e.target.value);
-                setSelectedYear(val);
-              }}
-            >
-              <option value="">Todos los Años</option>
-              {yearOptions.map((year) => (
-                <option key={year} value={year}>
-                  {year}
-                </option>
-              ))}
-            </select>
+      <Head title="Dashboard" />
+      <div className="w-full space-y-4 sm:space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-950">Dashboard</h1>
+            {!periodo && respuesta && !esActual && <p className="mt-0.5 text-base text-slate-600">Este mes aún no tiene ventas. Ves el último mes que las tuvo.</p>}
           </div>
-
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <select aria-label="Mes" value={elegido.mes ?? ''} onChange={cambiar('mes')} className={claseInput(false, 'mt-0 w-auto flex-1 pr-9 sm:flex-none')}>
+              <option value="">Todos los meses</option>
+              {MESES.slice(1).map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+            </select>
+            <select aria-label="Año" value={elegido.anio ?? ''} onChange={cambiar('anio')} className={claseInput(false, 'mt-0 w-auto flex-1 pr-9 sm:flex-none')}>
+              <option value="">Todos los años</option>
+              {anios.map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>
+            {respuesta?.administra && <Link href="/reportes" className={claseBoton('borde', 'w-full sm:w-auto')}><BarChart3 className="h-[18px] w-[18px]" aria-hidden="true" /> Ver reportes</Link>}
+          </div>
         </div>
 
-        {/* Cargando / Error */}
-        {loading ? (
-          <div className="flex justify-center items-center h-64">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-marca-500"></div>
-          </div>
-        ) : error ? (
-          <div className="text-red-500">Error: {error}</div>
+        <AvisoError onReintentar={() => cargar(periodo)}>{error}</AvisoError>
+        {!respuesta ? !error && (
+          <div className="space-y-4 sm:space-y-6" role="status" aria-label="Cargando el panel"><Esqueleto alto="h-36" /><Esqueleto alto="h-80" /></div>
         ) : (
-          <>
-            {/* Tarjetas (stats) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-              <StatCard
-                title="Total Ventas"
-                value={`S/ ${stats.total_ventas?.toFixed(2) ?? '0.00'}`}
-                icon={CurrencyDollarIcon}
-                color="bg-marca-600"
-              />
-              <StatCard
-                title="Transacciones"
-                value={stats.total_transacciones ?? 0}
-                icon={DocumentTextIcon}
-                color="bg-slate-950"
-              />
-              <StatCard
-                title="Promedio por Venta"
-                value={`S/ ${stats.promedio_venta?.toFixed(2) ?? '0.00'}`}
-                icon={ChartBarIcon}
-                color="bg-slate-500"
-              />
-              <StatCard
-                title="Clientes Únicos"
-                value={stats.clientes_unicos ?? 0}
-                icon={UserGroupIcon}
-                color="bg-marca-800"
-              />
-            </div>
-
-            {/* Gráficas principales */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-              {/* Ventas por Día */}
-              <div className="bg-white rounded-lg shadow p-4" style={{ height: '400px' }}>
-                <h2 className="text-xl font-bold mb-2">Ventas por Día</h2>
-                {ventasPorDia.length > 0 ? (
-                  <div style={{ height: '320px' }}>
-                    <Bar data={barData} options={barOptions} />
-                  </div>
-                ) : (
-                  <p className="text-gray-500">No hay datos</p>
-                )}
-              </div>
-
-              {/* Ventas por Forma de Pago */}
-              <div className="bg-white rounded-lg shadow p-4" style={{ height: '400px' }}>
-                <h2 className="text-xl font-bold mb-2">Ventas por Forma de Pago</h2>
-                {ventasPorFormaPago.length > 0 ? (
-                  <div style={{ height: '320px' }}>
-                    <Doughnut data={doughnutData} options={doughnutOptions} />
-                  </div>
-                ) : (
-                  <p className="text-gray-500">No hay datos</p>
-                )}
-              </div>
-            </div>
-
-            {/* Gráfica: Top Artículos */}
-            <div className="bg-white rounded-lg shadow p-4 mb-6" style={{ height: '500px' }}>
-              <h2 className="text-xl font-bold mb-2">Top Artículos</h2>
-              {topArticulos.length > 0 ? (
-                <TopArticulosChart data={topArticulos} />
-              ) : (
-                <p className="text-gray-500">No hay datos</p>
-              )}
-            </div>
-
-            {/* NUEVA Gráfica: Ventas por Sucursal */}
-            <div className="bg-white rounded-lg shadow p-4 mb-6" style={{ height: '500px' }}>
-              <h2 className="text-xl font-bold mb-2">Ventas por Sucursal</h2>
-              {ventasPorSucursal.length > 0 ? (
-                <VentasPorSucursalChart data={ventasPorSucursal} />
-              ) : (
-                <p className="text-gray-500">No hay datos</p>
-              )}
-            </div>
-          </>
+          <Entrada className={cn('transition-opacity duration-150', (cargando || error) && 'opacity-50')}>
+            <Montos datos={respuesta.data} periodo={respuesta.periodo} />
+          </Entrada>
         )}
       </div>
     </MainLayout>
   );
-}
+};
+
+export default Dashboard;

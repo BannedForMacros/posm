@@ -1,73 +1,19 @@
+// Listas del panel de administración (paginadas por el servidor), con las piezas del kit.
 import React from 'react';
 import { Link } from '@inertiajs/react';
-import { Search, Inbox } from 'lucide-react';
+import { Inbox } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Buscador, Insignia, Vacio, claseTarjeta, foco } from '@/Components/kit/base';
 
-export function SearchInput({ value, onChange, placeholder = 'Buscar...', className }) {
-  return (
-    <div className={cn('relative', className)}>
-      <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-      <input
-        type="search"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 shadow-sm transition placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
-      />
-    </div>
-  );
-}
+export const SearchInput = ({ value, onChange, placeholder, className }) => <Buscador valor={value} onCambio={onChange} placeholder={placeholder} className={className} />;
 
-export function StatusBadge({ active, activeLabel = 'Activo', inactiveLabel = 'Inactivo' }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset',
-        active
-          ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
-          : 'bg-slate-100 text-slate-600 ring-slate-500/20',
-      )}
-    >
-      <span className={cn('h-1.5 w-1.5 rounded-full', active ? 'bg-emerald-500' : 'bg-slate-400')} />
-      {active ? activeLabel : inactiveLabel}
-    </span>
-  );
-}
+export const StatusBadge = ({ active, activeLabel = 'Activo', inactiveLabel = 'Inactivo' }) => <Insignia tono={active ? 'bien' : 'neutro'}>{active ? activeLabel : inactiveLabel}</Insignia>;
 
-const roleStyles = {
-  superadmin: 'bg-violet-50 text-violet-700 ring-violet-600/20',
-  admin: 'bg-marca-50 text-marca-700 ring-marca-600/20',
-  operador: 'bg-sky-50 text-sky-700 ring-sky-600/20',
-};
+export const RoleBadge = ({ rol, fallback = 'Sin rol' }) => (rol
+  ? <Insignia punto={false} tono={rol === 'operador' ? 'neutro' : 'marca'} className="capitalize">{rol === 'admin' ? 'Administrador' : rol}</Insignia>
+  : <span className="text-sm text-slate-500">{fallback}</span>);
 
-export function RoleBadge({ rol, fallback = 'Sin rol' }) {
-  if (!rol) {
-    return <span className="text-xs text-slate-400">{fallback}</span>;
-  }
-
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium capitalize ring-1 ring-inset',
-        roleStyles[rol] ?? 'bg-slate-100 text-slate-600 ring-slate-500/20',
-      )}
-    >
-      {rol === 'superadmin' ? 'Superadmin' : rol}
-    </span>
-  );
-}
-
-export function EmptyState({ icon: Icon = Inbox, title = 'Sin registros', description }) {
-  return (
-    <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-      <span className="rounded-2xl bg-slate-100 p-3 text-slate-400">
-        <Icon size={24} />
-      </span>
-      <p className="mt-3 text-sm font-semibold text-slate-700">{title}</p>
-      {description && <p className="mt-1 max-w-sm text-sm text-slate-500">{description}</p>}
-    </div>
-  );
-}
+export const EmptyState = ({ icon = Inbox, title = 'Sin registros', description }) => <Vacio icono={icon} titulo={title} detalle={description} />;
 
 export function DataTable({
   columns,
@@ -78,17 +24,17 @@ export function DataTable({
   emptyIcon,
 }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className={cn(claseTarjeta, 'overflow-hidden')}>
       <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-200 text-sm">
-          <thead className="bg-slate-50/80">
+        <table className="min-w-full divide-y divide-slate-200 text-[15px]">
+          <thead className="bg-[#f6f8fb]">
             <tr>
               {columns.map((column) => (
                 <th
                   key={column.key}
                   scope="col"
                   className={cn(
-                    'whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500',
+                    'whitespace-nowrap px-5 py-3 text-left text-sm font-semibold text-slate-600',
                     column.headerClassName,
                   )}
                 >
@@ -123,11 +69,11 @@ export function DataTable({
 
             {!loading &&
               rows.map((row) => (
-                <tr key={row.id} className="transition hover:bg-slate-50/70">
+                <tr key={row.id} className="transition hover:bg-[#f5f8ff]">
                   {columns.map((column) => (
                     <td
                       key={column.key}
-                      className={cn('px-4 py-3.5 align-middle text-slate-600', column.className)}
+                      className={cn('px-5 py-3 align-middle text-slate-800', column.className)}
                     >
                       {column.render ? column.render(row) : row[column.key]}
                     </td>
@@ -154,7 +100,7 @@ export function Pagination({ paginator }) {
 
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-slate-500">
+      <p className="text-sm text-slate-600">
         Mostrando <span className="font-medium text-slate-700">{paginator.from ?? 0}</span> a{' '}
         <span className="font-medium text-slate-700">{paginator.to ?? 0}</span> de{' '}
         <span className="font-medium text-slate-700">{paginator.total}</span> registros
@@ -169,7 +115,7 @@ export function Pagination({ paginator }) {
             return (
               <span
                 key={`${label}-${index}`}
-                className="rounded-lg px-3 py-1.5 text-sm text-slate-300"
+                className="rounded-lg px-3 py-1.5 text-sm text-slate-400"
               >
                 {label}
               </span>
@@ -183,11 +129,11 @@ export function Pagination({ paginator }) {
               preserveScroll
               preserveState
               className={cn(
-                'rounded-lg px-3 py-1.5 text-sm font-medium transition',
+                'rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                 link.active
-                  ? 'bg-marca-600 text-white shadow-sm'
+                  ? 'bg-marca-600 text-white'
                   : 'text-slate-600 hover:bg-slate-100',
-                isEdge && 'px-2.5',
+                isEdge && 'px-2.5', foco,
               )}
             >
               {label}

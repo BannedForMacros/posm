@@ -1,3 +1,25 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+    html { -webkit-tap-highlight-color: transparent; scrollbar-color: #b6c0d2 transparent; }
+    ::selection { background: #1f5ae0; color: #fff; }
+    input, textarea { caret-color: #1f5ae0; }
+    h1, h2, h3 { text-wrap: balance; }
+    /* Los números de una tabla se leen en columna. */
+    table, dd, .rdt_Table { font-variant-numeric: tabular-nums; }
+    a, button, summary { text-underline-offset: 3px; }
+}
+
+@layer utilities {
+    .barra-fina { scrollbar-width: thin; }
+    .sin-barra { scrollbar-width: none; }
+    .sin-barra::-webkit-scrollbar { display: none; }
+    /* Borde dentado del papel de la ticketera. */
+    .papel-dentado {
+        --d: 7px;
+        -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--d)) 100%;
+        mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--d)) 100%;
+    }
+}

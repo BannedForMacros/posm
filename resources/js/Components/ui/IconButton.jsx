@@ -1,45 +1,8 @@
+// Compatibilidad: usa BotonIcono del kit. En código nuevo impórtalo desde '@/Components/kit'.
 import React from 'react';
-import { cn } from '@/lib/utils';
+import { Boton, BotonIcono } from '@/Components/kit/base';
 
-const IconButton = ({ 
-  icon: Icon,
-  label,
-  onClick,
-  variant = 'default',
-  size = 'md',
-  className,
-  ...props 
-}) => {
-  const baseStyles = "inline-flex items-center justify-center rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2";
-  
-  const variants = {
-    default: "bg-gray-100 text-gray-700 hover:bg-gray-200 focus:ring-gray-500",
-    primary: "bg-marca-600 text-white hover:bg-marca-700 focus:ring-marca-500",
-    info: "bg-marca-600 text-white hover:bg-marca-700 focus:ring-marca-500",
-    warning: "bg-yellow-500 text-white hover:bg-yellow-600 focus:ring-yellow-500",
-  };
-
-  const sizes = {
-    sm: "p-1.5",
-    md: "p-2",
-    lg: "p-3"
-  };
-
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        baseStyles,
-        variants[variant],
-        sizes[size],
-        className
-      )}
-      title={label}
-      {...props}
-    >
-      {Icon && <Icon className="h-5 w-5" />}
-    </button>
-  );
-};
-
+const IconButton = ({ icon, label, variant = 'default', size, className, ...props }) => (variant === 'primary'
+  ? <Boton variante="primario" icono={icon} className={className} {...props}>{label}</Boton>
+  : <BotonIcono icono={icon} etiqueta={label} tono={variant === 'danger' ? 'peligro' : 'normal'} className={className} {...props} />);
 export default IconButton;

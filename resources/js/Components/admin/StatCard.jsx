@@ -1,42 +1,16 @@
 import React from 'react';
+import { claseTarjeta } from '@/Components/kit/base';
 import { cn } from '@/lib/utils';
 
-const accents = {
-  orange: {
-    icon: 'bg-marca-100 text-marca-600',
-    bar: 'bg-marca-500',
-  },
-  emerald: {
-    icon: 'bg-emerald-100 text-emerald-600',
-    bar: 'bg-emerald-500',
-  },
-  sky: {
-    icon: 'bg-sky-100 text-sky-600',
-    bar: 'bg-sky-500',
-  },
-  violet: {
-    icon: 'bg-violet-100 text-violet-600',
-    bar: 'bg-violet-500',
-  },
-};
-
-export default function StatCard({ title, value, icon: Icon, description, accent = 'orange' }) {
-  const theme = accents[accent] ?? accents.orange;
-
+export default function StatCard({ title, value, icon: Icon, description }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-slate-500">{title}</p>
-          <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">{value}</p>
-        </div>
-        {Icon && (
-          <span className={cn('rounded-xl p-2.5', theme.icon)}>
-            <Icon size={20} />
-          </span>
-        )}
+    <div className={cn(claseTarjeta, 'p-5')}>
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-medium text-slate-600">{title}</p>
+        {Icon && <Icon className="h-5 w-5 text-marca-600" aria-hidden="true" />}
       </div>
-      {description && <p className="mt-3 text-xs text-slate-500">{description}</p>}
+      <p className="mt-2 text-3xl font-bold tabular-nums tracking-tight text-slate-950">{value}</p>
+      {description && <p className="mt-1 text-sm text-slate-600">{description}</p>}
     </div>
   );
 }

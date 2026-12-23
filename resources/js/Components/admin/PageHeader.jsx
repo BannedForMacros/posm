@@ -1,14 +1,6 @@
+// Compatibilidad: encabezado del kit con la firma anterior.
 import React from 'react';
-import { cn } from '@/lib/utils';
+import { EncabezadoPagina } from '@/Components/kit/Pagina';
 
-export default function PageHeader({ title, description, actions, className }) {
-  return (
-    <div className={cn('flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between', className)}>
-      <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
-        {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
-  );
-}
+const PageHeader = ({ title, description, actions, className }) => <EncabezadoPagina titulo={title} descripcion={description} acciones={actions} className={className} />;
+export default PageHeader;

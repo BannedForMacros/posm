@@ -5,14 +5,17 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { createInertiaApp } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
+import { Mensajes } from './Components/kit/mensajes';
 
 
 createInertiaApp({
+  title: (titulo) => (titulo ? `${titulo} · POS.M` : 'POS.M'),
+  progress: { color: '#3b76f6' },
   resolve: (name) => resolvePageComponent(`./Pages/${name}.jsx`, import.meta.glob('./Pages/**/*.jsx')),
   
   setup({ el, App, props }) {
     const root = createRoot(el);
-    root.render(<App {...props} />);
+    root.render(<><App {...props} /><Mensajes /></>);
   },
 
   // Aquí forzamos la URL base /posmweb en las rutas generadas

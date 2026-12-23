@@ -1,29 +1,18 @@
 // Formulario único de artículo: lo usan Crear/Editar artículo y "Nuevo producto" en Compras.
 import React from 'react';
+import { Boton, TextoError, claseInput } from '@/Components/kit/base';
 import { MAX_CODIGO, etiquetaUnidad, limpiarCantidad, limpiarCodBarra, limpiarCodigo } from '../utils/articulo';
 
-const inputBase =
-  'mt-1 block w-full h-10 rounded-lg border px-3 text-gray-900 placeholder:text-gray-400 ' +
-  'transition-[border-color,box-shadow] duration-150 ease-out focus:outline-none focus:ring-2 ' +
-  'disabled:bg-gray-100 disabled:text-gray-500';
-const inputOk = 'border-gray-300 focus:border-marca-500 focus:ring-marca-500/40';
-const inputErr = 'border-red-500 focus:border-red-500 focus:ring-red-500/30';
-
+/** Campo con la firma de siempre (label, requerido). En código nuevo usa Campo del kit. */
 export const Campo = ({ label, requerido, error, ayuda, children }) => (
-  <label className="block">
-    <span className="text-sm font-medium text-gray-700">
-      {label} {requerido && <span className="text-red-500">*</span>}
-    </span>
+  <label className="block min-w-0">
+    <span className="text-sm font-medium text-slate-800">{label}{requerido && <span className="text-marca-700"> *</span>}</span>
     {children}
-    {error ? (
-      <p className="mt-1 text-sm text-red-600" role="alert">{error}</p>
-    ) : ayuda ? (
-      <p className="mt-1 text-xs text-gray-500">{ayuda}</p>
-    ) : null}
+    {error ? <TextoError>{error}</TextoError> : ayuda ? <p className="mt-1.5 text-sm text-slate-600">{ayuda}</p> : null}
   </label>
 );
 
-const clase = (error, extra = '') => `${inputBase} ${error ? inputErr : inputOk} ${extra}`;
+const clase = claseInput;
 
 /**
  * @param valores  objeto del artículo
@@ -227,23 +216,9 @@ const ArticuloForm = ({
 };
 
 export const PieFormulario = ({ onCancelar, onGuardar, guardando, textoGuardar = 'Guardar' }) => (
-  <div className="mt-6 flex justify-end gap-3 border-t pt-4">
-    <button
-      type="button"
-      onClick={onCancelar}
-      disabled={guardando}
-      className="h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors duration-150 hover:bg-gray-50 disabled:opacity-60"
-    >
-      Cancelar
-    </button>
-    <button
-      type="submit"
-      onClick={onGuardar}
-      disabled={guardando}
-      className="h-10 rounded-lg bg-marca-600 px-5 text-sm font-semibold text-white shadow-sm transition-[background-color,transform] duration-150 ease-out hover:bg-marca-700 active:scale-[0.98] disabled:opacity-60"
-    >
-      {guardando ? 'Guardando…' : textoGuardar}
-    </button>
+  <div className="mt-6 flex w-full flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
+    <Boton onClick={onCancelar} disabled={guardando}>Cancelar</Boton>
+    <Boton type="submit" variante="primario" onClick={onGuardar} cargando={guardando}>{guardando ? 'Guardando' : textoGuardar}</Boton>
   </div>
 );
 

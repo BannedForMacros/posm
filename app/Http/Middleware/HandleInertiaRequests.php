@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\CajaTurno;
 use App\Models\Empresa;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
@@ -80,6 +81,12 @@ class HandleInertiaRequests extends Middleware
                     'razon_social' => $empresa->razon_social,
                     'rol' => $user?->rolEnEmpresa($empresa->id),
                 ];
+            },
+            // Turno de caja del usuario, para la barra superior. Nunca lleva montos (cierre a ciegas).
+            'turnoActual' => function () use ($tenant, $user) {
+                $turno = $user && $tenant->empresa() ? CajaTurno::abiertoDe($user->id, $tenant->empresa()->ruc) : null;
+
+                return $turno ? ['caja' => $turno->caja?->nombre ?? 'Caja', 'desde' => $turno->abierto_en->toIso8601String()] : null;
             },
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

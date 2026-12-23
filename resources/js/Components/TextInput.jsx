@@ -1,3 +1,4 @@
+import { claseInput } from '@/Components/kit/base';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 
 export default forwardRef(function TextInput(
@@ -20,10 +21,7 @@ export default forwardRef(function TextInput(
         <input
             {...props}
             type={type}
-            className={
-                'rounded-md border-gray-300 shadow-sm focus:border-marca-500 focus:ring-marca-500 ' +
-                className
-            }
+            className={claseInput(false, className)}
             ref={localRef}
         />
     );

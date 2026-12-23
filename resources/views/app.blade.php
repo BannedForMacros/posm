@@ -5,13 +5,13 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
         <title inertia>{{ config('app.name', 'Laravel') }}</title>
-        <meta name="theme-color" content="#0a1022">
+        <meta name="theme-color" content="#0a1428">
         <link rel="icon" type="image/svg+xml" href="/favicon.svg">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=geist:400,500,600,700|sofia-sans-condensed:700,800&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=mulish:400,500,600,700,800|sora:400,600,700|sofia-sans-condensed:700,800&display=swap" rel="stylesheet" />
 
         <!-- Scripts -->
         @routes

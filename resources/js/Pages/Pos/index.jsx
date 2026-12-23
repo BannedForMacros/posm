@@ -532,7 +532,7 @@ export default function Pos() {
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
         <div className="m-auto w-full max-w-xl space-y-4">
           {turnoCerrado && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-950 py-3 pl-5 pr-3 text-white" role="status">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-tinta-950 py-3 pl-5 pr-3 text-white" role="status">
               <p className="text-base font-semibold">Turno cerrado</p>
               <a href={`/caja/turnos/${turnoCerrado.id}/imprimir`} target="_blank" rel="noreferrer"
                 className="inline-flex h-11 items-center gap-2 rounded-lg bg-white px-4 text-[15px] font-semibold text-slate-950 hover:bg-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-400">

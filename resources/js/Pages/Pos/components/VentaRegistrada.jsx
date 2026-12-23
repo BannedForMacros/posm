@@ -28,7 +28,7 @@ const VentaRegistrada = ({ venta, onImprimir, onCerrar, className }) => (
     {venta.vuelto > 0 ? (
       <p className="mt-5">
         <span className="block text-lg font-semibold text-slate-700">Vuelto</span>
-        <span className="block text-5xl font-extrabold tabular-nums tracking-tight text-green-700">{formatoSoles(venta.vuelto)}</span>
+        <span className="block font-precio text-6xl font-extrabold tabular-nums tracking-tight text-green-700">{formatoSoles(venta.vuelto)}</span>
       </p>
     ) : !venta.credito && venta.total > 0 && <p className="mt-4 text-lg font-semibold text-slate-700">Pago exacto, sin vuelto</p>}
     {venta.credito > 0 && (

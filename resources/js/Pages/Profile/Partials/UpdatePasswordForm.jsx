@@ -1,141 +1,31 @@
-import InputError from '@/Components/InputError';
-import InputLabel from '@/Components/InputLabel';
-import PrimaryButton from '@/Components/PrimaryButton';
-import TextInput from '@/Components/TextInput';
-import { Transition } from '@headlessui/react';
-import { useForm } from '@inertiajs/react';
-import { useRef } from 'react';
+import React, { useRef } from 'react';
+import { Boton, Tarjeta, toast } from '@/Components/kit';
+import CampoClave from '@/Pages/Auth/components/CampoClave';
+import useFormulario from '@/Pages/Auth/components/useFormulario';
 
-export default function UpdatePasswordForm({ className = '' }) {
-    const passwordInput = useRef();
-    const currentPasswordInput = useRef();
-
-    const {
-        data,
-        setData,
-        errors,
-        put,
-        reset,
-        processing,
-        recentlySuccessful,
-    } = useForm({
-        current_password: '',
-        password: '',
-        password_confirmation: '',
+export default function UpdatePasswordForm() {
+  const actual = useRef();
+  const nueva = useRef();
+  const { data, setData, errors, put, reset, processing } = useFormulario({ current_password: '', password: '', password_confirmation: '' });
+  const guardar = (e) => {
+    e.preventDefault();
+    put(route('password.update'), {
+      preserveScroll: true,
+      onSuccess: () => { reset(); toast('Contraseña cambiada'); },
+      onError: (err) => {
+        if (err.password) { reset('password', 'password_confirmation'); nueva.current.focus(); }
+        if (err.current_password) { reset('current_password'); actual.current.focus(); }
+      },
     });
-
-    const updatePassword = (e) => {
-        e.preventDefault();
-
-        put(route('password.update'), {
-            preserveScroll: true,
-            onSuccess: () => reset(),
-            onError: (errors) => {
-                if (errors.password) {
-                    reset('password', 'password_confirmation');
-                    passwordInput.current.focus();
-                }
-
-                if (errors.current_password) {
-                    reset('current_password');
-                    currentPasswordInput.current.focus();
-                }
-            },
-        });
-    };
-
-    return (
-        <section className={className}>
-            <header>
-                <h2 className="text-lg font-medium text-gray-900">
-                    Cambiar contraseña
-                </h2>
-
-                <p className="mt-1 text-sm text-gray-600">
-                    Usa una contraseña larga y aleatoria para mantener tu cuenta segura.
-                </p>
-            </header>
-
-            <form onSubmit={updatePassword} className="mt-6 space-y-6">
-                <div>
-                    <InputLabel
-                        htmlFor="current_password"
-                        value="Contraseña actual"
-                    />
-
-                    <TextInput
-                        id="current_password"
-                        ref={currentPasswordInput}
-                        value={data.current_password}
-                        onChange={(e) =>
-                            setData('current_password', e.target.value)
-                        }
-                        type="password"
-                        className="mt-1 block w-full"
-                        autoComplete="current-password"
-                    />
-
-                    <InputError
-                        message={errors.current_password}
-                        className="mt-2"
-                    />
-                </div>
-
-                <div>
-                    <InputLabel htmlFor="password" value="Nueva contraseña" />
-
-                    <TextInput
-                        id="password"
-                        ref={passwordInput}
-                        value={data.password}
-                        onChange={(e) => setData('password', e.target.value)}
-                        type="password"
-                        className="mt-1 block w-full"
-                        autoComplete="new-password"
-                    />
-
-                    <InputError message={errors.password} className="mt-2" />
-                </div>
-
-                <div>
-                    <InputLabel
-                        htmlFor="password_confirmation"
-                        value="Confirmar contraseña"
-                    />
-
-                    <TextInput
-                        id="password_confirmation"
-                        value={data.password_confirmation}
-                        onChange={(e) =>
-                            setData('password_confirmation', e.target.value)
-                        }
-                        type="password"
-                        className="mt-1 block w-full"
-                        autoComplete="new-password"
-                    />
-
-                    <InputError
-                        message={errors.password_confirmation}
-                        className="mt-2"
-                    />
-                </div>
-
-                <div className="flex items-center gap-4">
-                    <PrimaryButton disabled={processing}>Guardar</PrimaryButton>
-
-                    <Transition
-                        show={recentlySuccessful}
-                        enter="transition ease-in-out"
-                        enterFrom="opacity-0"
-                        leave="transition ease-in-out"
-                        leaveTo="opacity-0"
-                    >
-                        <p className="text-sm text-gray-600">
-                            Guardado.
-                        </p>
-                    </Transition>
-                </div>
-            </form>
-        </section>
-    );
+  };
+  return (
+    <Tarjeta titulo="Cambiar contraseña">
+      <form onSubmit={guardar} className="space-y-5">
+        <CampoClave ref={actual} etiqueta="Contraseña actual" value={data.current_password} autoComplete="current-password" onChange={(e) => setData('current_password', e.target.value)} error={errors.current_password} />
+        <CampoClave ref={nueva} etiqueta="Contraseña nueva" value={data.password} autoComplete="new-password" ayuda="Mínimo 8 caracteres. Que no sea la misma de otra página." onChange={(e) => setData('password', e.target.value)} error={errors.password} />
+        <CampoClave etiqueta="Repite la contraseña nueva" value={data.password_confirmation} autoComplete="new-password" onChange={(e) => setData('password_confirmation', e.target.value)} error={errors.password_confirmation} />
+        <Boton type="submit" variante="primario" cargando={processing} disabled={!data.current_password || !data.password}>Cambiar contraseña</Boton>
+      </form>
+    </Tarjeta>
+  );
 }

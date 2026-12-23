@@ -1,7 +1,8 @@
 // Apertura de turno (la usan Caja, el POS y "Nueva venta"). El monto es obligatorio: vacío no es cero.
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Lock, RefreshCw } from 'lucide-react';
+import { Check, Lock, LockKeyhole, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { claseTarjeta, foco } from '@/Components/kit/base';
 import { formatoSoles } from '@/Pages/Ventas/utils/venta';
 import { conMouse, cuando, escribirMonto, leerMonto, pedir } from '../utils/caja';
 import { AvisoError, Boton, InputMonto, TextoError } from './comunes';
@@ -26,7 +27,11 @@ const sugerencias = (caja) => {
   return opciones;
 };
 
-const AperturaCaja = ({ cajas, onAbierto, compacto = false }) => {
+/**
+ * @param amplio ocupa todo su contenedor (pantalla Caja, que muestra al lado el estado de cada caja);
+ *   sin él, es la tarjeta centrada del punto de venta.
+ */
+const AperturaCaja = ({ cajas, onAbierto, compacto = false, amplio = false }) => {
   const [lista, setLista] = useState(cajas ?? null);
   const [elegida, setElegida] = useState(() => unicaLibre(cajas ?? []));
   const [monto, setMonto] = useState('');
@@ -97,7 +102,7 @@ const AperturaCaja = ({ cajas, onAbierto, compacto = false }) => {
     if (caja_id) actualizar(); // otra persona la abrió mientras tanto
   };
 
-  const marco = cn('mx-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white', compacto ? 'p-4 sm:p-5' : 'p-5 shadow-sm sm:p-8');
+  const marco = cn(claseTarjeta, 'w-full', !amplio && 'mx-auto max-w-xl', compacto ? 'p-4 sm:p-5' : 'p-5 sm:p-7');
 
   if (!lista) {
     return (
@@ -106,9 +111,9 @@ const AperturaCaja = ({ cajas, onAbierto, compacto = false }) => {
           ? <AvisoError onReintentar={actualizar}>{errores.general}</AvisoError>
           : (
             <div className="space-y-4 motion-safe:animate-pulse" role="status" aria-label="Cargando cajas">
-              <div className="h-7 w-48 rounded bg-slate-100" />
-              <div className="h-16 rounded-lg bg-slate-100" />
-              <div className="h-12 rounded-lg bg-slate-100" />
+              <div className="h-7 w-48 rounded-lg bg-slate-200/70" />
+              <div className="h-16 rounded-lg bg-slate-200/70" />
+              <div className="h-12 rounded-lg bg-slate-200/70" />
             </div>
           )}
       </div>
@@ -120,22 +125,23 @@ const AperturaCaja = ({ cajas, onAbierto, compacto = false }) => {
 
   return (
     <section className={marco} aria-label="Abrir turno de caja">
-      <h2 className={cn('font-bold text-slate-950', compacto ? 'text-xl' : 'text-2xl')}>
-        {!hayLibres ? 'No hay cajas libres' : unaSola ? `Abre ${lista[0].nombre}` : 'Abre tu turno'}
+      {!hayLibres && <span className="mb-4 grid h-12 w-12 place-items-center rounded-xl bg-slate-100 text-slate-600"><LockKeyhole className="h-6 w-6" aria-hidden="true" /></span>}
+      <h2 className={cn('font-bold tracking-tight text-slate-950', compacto ? 'text-xl' : 'text-2xl')}>
+        {!hayLibres ? (lista.length ? 'No hay cajas libres' : 'No hay cajas activas') : unaSola ? `Abre ${lista[0].nombre}` : 'Abre tu turno'}
       </h2>
-      <p className="mt-1 text-base text-slate-600">
+      <p className="mt-1 max-w-prose text-base text-slate-600">
         {hayLibres
           ? 'Cuenta el efectivo que hay en la caja antes de empezar a vender.'
           : lista.length === 0
             ? 'Pide a quien administra que active una caja.'
-            : 'Para empezar, primero debe cerrarse uno de estos turnos.'}
+            : amplio ? 'Alguien más está vendiendo en cada caja. Cuando se cierre un turno podrás abrir el tuyo.' : 'Para empezar, primero debe cerrarse uno de estos turnos.'}
       </p>
 
       <AvisoError className="mt-4">{errores.general}</AvisoError>
 
-      {!unaSola && lista.length > 0 && (
+      {!unaSola && lista.length > 0 && (hayLibres || !amplio) && (
         <div className="mt-6" role="radiogroup" aria-label="Caja">
-          {hayLibres && <p className="mb-2 text-[15px] font-medium text-slate-700">¿Qué caja vas a usar?</p>}
+          {hayLibres && <p className="mb-2 text-sm font-medium text-slate-800">¿Qué caja vas a usar?</p>}
           <div className="grid gap-2 sm:grid-cols-2">
             {lista.map((c) => {
               const activa = c.id === elegida;
@@ -148,10 +154,9 @@ const AperturaCaja = ({ cajas, onAbierto, compacto = false }) => {
                   disabled={Boolean(c.ocupada_por)}
                   onClick={() => elegir(c.id)}
                   className={cn(
-                    'flex min-h-[56px] items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-left transition-colors duration-150',
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-500 focus-visible:ring-offset-2',
+                    'flex min-h-[60px] items-center justify-between gap-3 rounded-control border px-4 py-2.5 text-left transition-colors duration-150', foco,
                     c.ocupada_por ? 'cursor-not-allowed border-slate-200 bg-slate-50'
-                      : activa ? 'border-marca-600 bg-marca-50' : 'border-slate-300 hover:border-slate-400 hover:bg-slate-50',
+                      : activa ? 'border-marca-600 bg-marca-50 ring-1 ring-inset ring-marca-600' : 'border-slate-300 hover:border-slate-400 hover:bg-slate-50',
                   )}
                 >
                   <span className="min-w-0">
@@ -173,7 +178,7 @@ const AperturaCaja = ({ cajas, onAbierto, compacto = false }) => {
         <>
           <div className="mt-6">
             <label className="block">
-              <span className="text-[15px] font-medium text-slate-700">¿Con cuánto efectivo empiezas?</span>
+              <span className="text-sm font-medium text-slate-800">¿Con cuánto efectivo empiezas?</span>
               <InputMonto
                 ref={inputRef}
                 grande
@@ -194,7 +199,7 @@ const AperturaCaja = ({ cajas, onAbierto, compacto = false }) => {
 
           {caja && (
             <div className="mt-4">
-              {caja.ultimo_cierre && (
+              {caja.ultimo_cierre && !amplio && (
                 <p className="mb-2 text-[15px] text-slate-600">
                   El turno anterior cerró con <strong className="font-semibold tabular-nums text-slate-950">{formatoSoles(caja.ultimo_cierre.contado)}</strong>
                   {caja.ultimo_cierre.cajero && ` (${caja.ultimo_cierre.cajero}, ${cuando(caja.ultimo_cierre.cerrado_en)})`}.
@@ -208,27 +213,26 @@ const AperturaCaja = ({ cajas, onAbierto, compacto = false }) => {
                     aria-pressed={valor === s.monto}
                     onClick={() => { setMonto(escribirMonto(s.monto)); setErrores({}); }}
                     className={cn(
-                      'flex min-h-[48px] items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors duration-150 sm:flex-col sm:items-start sm:justify-start sm:gap-0',
-                      'focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-500 focus-visible:ring-offset-2',
-                      valor === s.monto ? 'border-marca-600 bg-marca-50' : 'border-slate-300 hover:bg-slate-50',
+                      'flex min-h-[52px] items-center justify-between gap-3 rounded-control border px-3.5 py-2 text-left transition-colors duration-150 sm:flex-col sm:items-start sm:justify-start sm:gap-0', foco,
+                      valor === s.monto ? 'border-marca-600 bg-marca-50 ring-1 ring-inset ring-marca-600' : 'border-slate-300 hover:bg-slate-50',
                     )}
                   >
                     <span className="text-base font-semibold tabular-nums text-slate-950">{formatoSoles(s.monto)}</span>
-                    <span className="text-[15px] leading-snug text-slate-600">{s.texto}</span>
+                    <span className="text-right text-sm leading-snug text-slate-600 sm:text-left">{s.texto}</span>
                   </button>
                 ))}
               </div>
             </div>
           )}
 
-          <Boton variante="primario" onClick={abrir} disabled={guardando} className="mt-6 min-h-[52px] w-full text-base">
+          <Boton variante="primario" tamano="lg" onClick={abrir} cargando={guardando} className="mt-6 w-full">
             {guardando ? 'Abriendo…' : valor === null ? 'Abrir turno' : `Abrir turno con ${formatoSoles(valor)}`}
           </Boton>
         </>
       )}
 
       {!hayLibres && (
-        <Boton icono={RefreshCw} onClick={actualizar} disabled={actualizando} className="mt-6 w-full">
+        <Boton icono={RefreshCw} onClick={actualizar} cargando={actualizando} className={cn('mt-6', amplio ? 'w-full sm:w-auto' : 'w-full')}>
           {actualizando ? 'Revisando…' : 'Volver a revisar'}
         </Boton>
       )}

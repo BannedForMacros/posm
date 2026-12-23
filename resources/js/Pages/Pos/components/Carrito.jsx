@@ -47,7 +47,7 @@ const Carrito = ({
   <div className="flex h-full min-h-0 flex-col bg-white">
     {encabezado}
     <div className="shrink-0 space-y-2 border-b border-slate-200 p-3">
-      <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-200 p-1" role="radiogroup" aria-label="Comprobante">
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-200/80 p-1" role="radiogroup" aria-label="Comprobante">
         {ORDEN.map((cod) => tipos.find((t) => t.codigo === cod)).filter(Boolean).map((t) => (
           <button
             key={t.codigo}
@@ -59,7 +59,7 @@ const Carrito = ({
             onClick={() => onTipo(t)}
             className={cn(
               'h-11 rounded-lg text-[15px] font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-600',
-              tipo === t.codigo ? 'bg-slate-950 text-white' : t.serie ? 'text-slate-700 hover:bg-white hover:text-slate-950' : 'text-slate-500 line-through'
+              tipo === t.codigo ? 'bg-white text-slate-950 shadow-[0_1px_3px_rgb(15_24_48/0.18)]' : t.serie ? 'text-slate-700 hover:text-slate-950' : 'text-slate-500 line-through'
             )}
           >
             {t.nombre}
@@ -141,7 +141,7 @@ const Carrito = ({
           <span className="block text-base font-semibold text-slate-700">Total</span>
           {calculo.descuento > 0 && <span className="block text-[15px] font-medium tabular-nums text-green-700">Ahorra {formatoSoles(calculo.descuento)}</span>}
         </p>
-        <p className="whitespace-nowrap text-4xl font-extrabold tabular-nums tracking-tight text-slate-950">{formatoSoles(calculo.total)}</p>
+        <p className="whitespace-nowrap font-precio text-[56px] font-extrabold leading-none tracking-tight text-slate-950"><span className="mr-1 text-2xl">S/</span>{formatoSoles(calculo.total).replace(/^S\/\s*/, '')}</p>
       </div>
       <button
         type="button"
@@ -149,10 +149,10 @@ const Carrito = ({
         aria-disabled={!lineas.length}
         className={cn(
           'flex h-[4.25rem] w-full items-center justify-center gap-3 rounded-xl text-2xl font-bold tabular-nums transition-[background-color,transform] duration-150 ease-out',
-          lineas.length ? 'bg-marca-600 text-white hover:bg-marca-700 active:scale-[0.99]' : 'cursor-not-allowed bg-slate-200 text-slate-600', foco
+          lineas.length ? 'bg-acento-500 text-tinta-950 hover:bg-acento-400 active:scale-[0.99]' : 'cursor-not-allowed bg-slate-200 text-slate-600', foco
         )}
       >
-        Cobrar{lineas.length > 0 && ` ${formatoSoles(calculo.total)}`}
+        Cobrar
         <kbd className="hidden rounded-md border border-current px-1.5 py-0.5 font-sans text-sm font-medium lg:inline">F9</kbd>
       </button>
     </div>

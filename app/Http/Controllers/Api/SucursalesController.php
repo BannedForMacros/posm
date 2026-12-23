@@ -75,7 +75,7 @@ class SucursalesController extends Controller
             ->where('sa.sucursal_id', $id)->where('sa.estado', 1)->where('a.estado', 1)->count();
         if ($almacenes > 0) {
             return response()->json([
-                'message' => "No se puede eliminar: tiene {$almacenes} almacén(es) activo(s). Elimínalos o muévelos primero.",
+                'message' => "No se puede eliminar: tiene ".($almacenes === 1 ? 'un almacén activo. Elimínalo o muévelo' : "{$almacenes} almacenes activos. Elimínalos o muévelos")." primero.",
             ], 422);
         }
 

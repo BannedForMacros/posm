@@ -25,10 +25,10 @@ class LocalController extends Controller
         $locales = Sucursal::query()
             ->with('empresa')
             ->when($filters['search'] !== '', function ($query) use ($filters) {
-                $search = '%'.$filters['search'].'%';
+                $search = '%'.mb_strtolower($filters['search']).'%';
                 $query->where(function ($query) use ($search) {
-                    $query->where('nombre', 'like', $search)
-                        ->orWhere('direccion', 'like', $search);
+                    $query->whereRaw('LOWER(nombre) LIKE ?', [$search])
+                        ->orWhereRaw('LOWER(direccion) LIKE ?', [$search]);
                 });
             })
             ->when($filters['empresa_id'] !== '', fn ($query) => $query->where('empresa_id', $filters['empresa_id']))

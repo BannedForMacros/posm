@@ -1,8 +1,9 @@
-// Cobros ya recibidos: de un cliente o de todos, con búsqueda en el servidor.
+// Cobros ya recibidos: de un cliente (dentro de una ventana) o de todos, con búsqueda en el servidor.
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, Printer, Search } from 'lucide-react';
-import { AvisoError, Boton, claseInput } from '@/Pages/Caja/components/comunes';
+import { ChevronDown, Printer, Receipt } from 'lucide-react';
+import { Acciones, AvisoError, Boton, BotonIcono, Buscador, Esqueleto, ListaConTabla, Vacio } from '@/Components/kit';
 import { fechaHora, pedir } from '@/Pages/Caja/utils/caja';
+import { DosLineas, Lista, plural } from '@/Pages/Compras/components/Lista';
 import { formatoSoles } from '@/Pages/Ventas/utils/venta';
 import { imprimirRecibo } from './CobroDeuda';
 
@@ -42,45 +43,60 @@ const ListaCobros = ({ clienteId = null }) => {
     if (r.ok) setDatos((d) => ({ ...r.data, cobranzas: [...d.cobranzas, ...r.data.cobranzas.filter((c) => !d.cobranzas.some((x) => x.id === c.id))] }));
   };
 
+  const cobros = datos?.cobranzas ?? [];
+  const recibo = (c) => <BotonIcono icono={Printer} etiqueta={`Imprimir recibo de ${formatoSoles(c.monto)} de ${c.cliente}`} onClick={() => imprimirRecibo(c.id)} />;
+  const forma = (c) => `${c.forma}${c.referencia ? `, op. ${c.referencia}` : ''}`;
+  const monto = (c) => <span className="whitespace-nowrap text-base font-semibold tabular-nums text-slate-950">{formatoSoles(c.monto)}</span>;
+  const mas = datos && datos.pagina < datos.paginas && <div className="border-t border-slate-200 p-4"><Boton icono={ChevronDown} className="w-full" cargando={cargandoMas} onClick={verMas}>Ver más cobros</Boton></div>;
+  const avisoError = error && <AvisoError onReintentar={cargar}>{error}</AvisoError>;
+
+  if (clienteId) {
+    return (
+      <>
+        {error && <div className="p-5">{avisoError}</div>}
+        {!datos ? !error && <div className="space-y-3 p-5" role="status" aria-label="Cargando cobros">{[0, 1, 2].map((i) => <Esqueleto key={i} className="h-12" />)}</div>
+          : cobros.length === 0 ? <Vacio icono={Receipt} titulo="Todavía no ha pagado nada" detalle="Aquí quedará cada pago de sus ventas al crédito." /> : (
+            <ul className="divide-y divide-slate-200/80">
+              {cobros.map((c) => (
+                <li key={c.id} className="flex items-center gap-3 px-5 py-3">
+                  <DosLineas className="flex-1" titulo={`Venta ${c.comprobante}`} detalle={<>{fechaHora(c.fecha)}{c.usuario && `, cobró ${c.usuario}`}</>} />
+                  <div className="text-right">{monto(c)}<span className="block break-all text-sm text-slate-600">{forma(c)}</span></div>
+                  {recibo(c)}
+                </li>
+              ))}
+            </ul>
+          )}
+        {mas}
+      </>
+    );
+  }
+
+  const columnas = [
+    { name: 'Fecha', selector: (c) => c.fecha, width: '210px', cell: (c) => <span className="whitespace-nowrap tabular-nums">{fechaHora(c.fecha)}</span> },
+    { name: 'Cliente', selector: (c) => c.cliente, grow: 2, cell: (c) => <DosLineas titulo={c.cliente} detalle={`Venta ${c.comprobante}`} /> },
+    { name: 'Cómo pagó', selector: (c) => c.forma, grow: 1.3, cell: (c) => <div className="min-w-0"><p>{c.forma}</p>{c.referencia && <p className="break-all text-sm text-slate-600">Operación {c.referencia}</p>}</div> },
+    { name: 'Cobró', selector: (c) => c.usuario ?? '', grow: 1.2, cell: (c) => <span className="break-words">{c.usuario ?? 'Sin dato'}</span> },
+    { name: 'Monto', selector: (c) => c.monto, right: true, width: '140px', cell: monto },
+    { name: '', width: '76px', right: true, cell: (c) => <Acciones>{recibo(c)}</Acciones> },
+  ];
   return (
-    <div>
-      {!clienteId && (
-        <div className="relative mb-4 sm:w-96">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-500" aria-hidden="true" />
-          <input type="search" value={busqueda} aria-label="Buscar cobro" placeholder="Cliente, documento, venta u operación" className={claseInput(false, 'mt-0 pl-10')} onChange={(e) => setBusqueda(e.target.value)} />
-        </div>
-      )}
-      <AvisoError onReintentar={cargar} className="mb-3">{error}</AvisoError>
-      {!datos ? !error && (
-        <div className="space-y-2 motion-safe:animate-pulse" role="status" aria-label="Cargando cobros">
-          {[0, 1, 2].map((i) => <div key={i} className="h-14 rounded-lg bg-slate-100" />)}
-        </div>
-      ) : datos.cobranzas.length === 0 ? (
-        <p className="py-8 text-center text-base text-slate-600">
-          {busqueda ? 'Ningún cobro coincide con tu búsqueda.' : clienteId ? 'Este cliente todavía no ha pagado nada de sus ventas al crédito.' : 'Aún no hay cobros. Aparecerán aquí cuando un cliente pague su deuda.'}
-        </p>
-      ) : (
-        <>
-          <ul className="divide-y divide-slate-200 border-t border-slate-200">
-            {datos.cobranzas.map((c) => (
-              <li key={c.id} className="flex flex-col gap-x-6 gap-y-1 py-3 text-[15px] sm:flex-row sm:items-center">
-                <div className="min-w-0 flex-1">
-                  {!clienteId && <p className="break-words text-base font-semibold text-slate-950">{c.cliente}</p>}
-                  <p className={clienteId ? 'text-slate-950' : 'text-slate-600'}>Venta {c.comprobante}. Recibió {c.usuario ?? '—'}, {fechaHora(c.fecha)}</p>
-                </div>
-                <div className="flex items-center justify-between gap-4 sm:justify-end">
-                  <p className="sm:text-right">
-                    <span className="block whitespace-nowrap text-base font-semibold tabular-nums text-slate-950">{formatoSoles(c.monto)}</span>
-                    <span className="block break-all text-slate-600">{c.forma}{c.referencia && `, op. ${c.referencia}`}</span>
-                  </p>
-                  <Boton icono={Printer} className="shrink-0" onClick={() => imprimirRecibo(c.id)} aria-label={`Imprimir recibo de ${formatoSoles(c.monto)} de ${c.cliente}`}>Recibo</Boton>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {datos.pagina < datos.paginas && <Boton icono={ChevronDown} className="mt-3 w-full" disabled={cargandoMas} onClick={verMas}>{cargandoMas ? 'Cargando…' : 'Ver más cobros'}</Boton>}
-        </>
-      )}
+    <div className="space-y-5">
+      {avisoError}
+      <ListaConTabla filtros={<Buscador valor={busqueda} onCambio={setBusqueda} placeholder="Cliente, documento, venta u operación" />} resumen={datos?.total > 0 && plural(datos.total, 'cobro', 'cobros')}>
+        <Lista columnas={columnas} datos={cobros} cargando={!datos && !error} buscando={Boolean(busqueda.trim())} pagination={false} porPagina={Infinity}
+          vacio={<Vacio icono={Receipt} titulo="Aún no hay cobros" detalle="Aparecerán aquí cuando un cliente pague su deuda." />}
+          tarjeta={(c) => (
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <DosLineas titulo={c.cliente} detalle={`Venta ${c.comprobante}`} />
+                <p className="text-sm tabular-nums text-slate-600">{fechaHora(c.fecha)}</p>
+              </div>
+              <div className="text-right">{monto(c)}<span className="block break-all text-sm text-slate-600">{forma(c)}</span></div>
+              {recibo(c)}
+            </div>
+          )} />
+        {mas}
+      </ListaConTabla>
     </div>
   );
 };

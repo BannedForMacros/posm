@@ -1,116 +1,29 @@
-import DangerButton from '@/Components/DangerButton';
-import InputError from '@/Components/InputError';
-import InputLabel from '@/Components/InputLabel';
-import Modal from '@/Components/Modal';
-import SecondaryButton from '@/Components/SecondaryButton';
-import TextInput from '@/Components/TextInput';
-import { useForm } from '@inertiajs/react';
-import { useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { Boton, Modal, claseTarjeta } from '@/Components/kit';
+import { cn } from '@/lib/utils';
+import CampoClave from '@/Pages/Auth/components/CampoClave';
+import useFormulario from '@/Pages/Auth/components/useFormulario';
 
-export default function DeleteUserForm({ className = '' }) {
-    const [confirmingUserDeletion, setConfirmingUserDeletion] = useState(false);
-    const passwordInput = useRef();
-
-    const {
-        data,
-        setData,
-        delete: destroy,
-        processing,
-        reset,
-        errors,
-        clearErrors,
-    } = useForm({
-        password: '',
-    });
-
-    const confirmUserDeletion = () => {
-        setConfirmingUserDeletion(true);
-    };
-
-    const deleteUser = (e) => {
-        e.preventDefault();
-
-        destroy(route('profile.destroy'), {
-            preserveScroll: true,
-            onSuccess: () => closeModal(),
-            onError: () => passwordInput.current.focus(),
-            onFinish: () => reset(),
-        });
-    };
-
-    const closeModal = () => {
-        setConfirmingUserDeletion(false);
-
-        clearErrors();
-        reset();
-    };
-
-    return (
-        <section className={`space-y-6 ${className}`}>
-            <header>
-                <h2 className="text-lg font-medium text-gray-900">
-                    Eliminar cuenta
-                </h2>
-
-                <p className="mt-1 text-sm text-gray-600">
-                    Al eliminar tu cuenta se borrarán permanentemente tus datos.
-                    Antes de continuar, descarga cualquier información que quieras conservar.
-                </p>
-            </header>
-
-            <DangerButton onClick={confirmUserDeletion}>
-                Eliminar cuenta
-            </DangerButton>
-
-            <Modal show={confirmingUserDeletion} onClose={closeModal}>
-                <form onSubmit={deleteUser} className="p-6">
-                    <h2 className="text-lg font-medium text-gray-900">
-                        ¿Seguro que quieres eliminar tu cuenta?
-                    </h2>
-
-                    <p className="mt-1 text-sm text-gray-600">
-                        Esta acción es permanente. Escribe tu contraseña para confirmar
-                        que quieres eliminar tu cuenta definitivamente.
-                    </p>
-
-                    <div className="mt-6">
-                        <InputLabel
-                            htmlFor="password"
-                            value="Contraseña"
-                            className="sr-only"
-                        />
-
-                        <TextInput
-                            id="password"
-                            type="password"
-                            name="password"
-                            ref={passwordInput}
-                            value={data.password}
-                            onChange={(e) =>
-                                setData('password', e.target.value)
-                            }
-                            className="mt-1 block w-3/4"
-                            isFocused
-                            placeholder="Contraseña"
-                        />
-
-                        <InputError
-                            message={errors.password}
-                            className="mt-2"
-                        />
-                    </div>
-
-                    <div className="mt-6 flex justify-end">
-                        <SecondaryButton onClick={closeModal}>
-                            Cancelar
-                        </SecondaryButton>
-
-                        <DangerButton className="ms-3" disabled={processing}>
-                            Eliminar cuenta
-                        </DangerButton>
-                    </div>
-                </form>
-            </Modal>
-        </section>
-    );
+export default function DeleteUserForm() {
+  const [abierto, setAbierto] = useState(false);
+  const clave = useRef();
+  const { data, setData, delete: borrar, processing, reset, errors, clearErrors } = useFormulario({ password: '' });
+  const cerrar = () => { setAbierto(false); clearErrors(); reset(); };
+  const eliminar = (e) => {
+    e.preventDefault();
+    borrar(route('profile.destroy'), { preserveScroll: true, onSuccess: cerrar, onError: () => clave.current?.focus(), onFinish: () => reset() });
+  };
+  return (
+    <section className={cn(claseTarjeta, 'flex flex-wrap items-center justify-between gap-4 px-5 py-4')}>
+      <div className="min-w-0"><h2 className="text-[17px] font-semibold text-slate-950">Eliminar mi cuenta</h2><p className="text-slate-600">Dejas de poder ingresar. Las ventas y los datos de la empresa se quedan.</p></div>
+      <Boton onClick={() => setAbierto(true)} className="text-red-700 hover:border-red-300 hover:bg-red-50">Eliminar cuenta</Boton>
+      <Modal abierto={abierto} onCerrar={cerrar} bloqueado={processing} ancho="sm" titulo="¿Eliminar tu cuenta?" initialFocus={clave}
+        pie={<><Boton onClick={cerrar} disabled={processing}>Cancelar</Boton><Boton type="submit" form="form-eliminar-cuenta" variante="peligro" cargando={processing}>Eliminar mi cuenta</Boton></>}>
+        <form id="form-eliminar-cuenta" onSubmit={eliminar} className="space-y-5">
+          <p className="text-slate-700">Esto no se puede deshacer. Escribe tu contraseña para confirmar que eres tú.</p>
+          <CampoClave ref={clave} value={data.password} autoComplete="current-password" onChange={(e) => setData('password', e.target.value)} error={errors.password} />
+        </form>
+      </Modal>
+    </section>
+  );
 }

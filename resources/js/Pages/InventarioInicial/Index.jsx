@@ -1,505 +1,226 @@
-import React, { useState, useEffect } from 'react';
-import MainLayout from '@/Layouts/MainLayout';
-import DataTable from 'react-data-table-component';
-import Swal from 'sweetalert2';
+// Stock inicial: con cuánto empieza cada artículo en un almacén, y sus mínimos y máximos ahí.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PackageOpen, PackagePlus, SlidersHorizontal, Warehouse } from 'lucide-react';
+import { AvisoError, Boton, Buscador, Interruptor, ListaConTabla, Pagina, Selector, Tarjeta, Vacio, toast } from '@/Components/kit';
+import { cn } from '@/lib/utils';
+import { BarraEdicion, CampoCifra } from '@/Pages/ArticuloManage/components/EdicionEnLista';
+import { CeldaArticulo, urlFoto } from '@/Pages/ArticuloManage/components/FotoArticulo';
+import TablaLista, { useTablaAncha } from '@/Pages/ArticuloManage/components/TablaLista';
+import { useArticulos } from '@/Pages/ArticuloManage/hooks/useArticulos';
+import { cantidad, codigoVisible, coincideArticulo, contar, nombresFamilia, useFamiliasCatalogo } from '@/Pages/ArticuloManage/utils/articulo';
+import { useAlmacenes } from '@/Pages/Inventario/hooks/useStock';
+import { traer } from '@/Pages/Inventario/utils/stock';
 
-import EstadoIndicador from '@/Components/ui/EstadoIndicador'; // Indicador "Activo"/"Inactivo"
-
-const customStyles = {
-  headRow: { style: { backgroundColor: '#333', color: '#fff' } },
+const enviar = async (url, cuerpo) => {
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+    const data = await r.json().catch(() => ({}));
+    return r.ok ? null : String(data.message || `El servidor respondió con el error ${r.status}.`).replace(/^Error:\s*/, '');
+  } catch {
+    return 'No se pudo conectar con el servidor.';
+  }
 };
 
-/**
- * Formatea un número, devolviendo entero si es entero, o 2 decimales si no lo es.
- * Si el valor es nulo/vacío o NaN, retorna cadena vacía.
- */
-function formatNumber(value) {
-  if (value == null || value === '') return '';
-  const num = parseFloat(value);
-  if (Number.isNaN(num)) return '';
-  // Si es entero
-  if (Number.isInteger(num)) {
-    return num.toString(); 
-  }
-  // Caso contrario, 2 decimales
-  return num.toFixed(2);
-}
+const n = (v) => Number(v) || 0;
 
-export default function InventarioIndex({ auth }) {
-  const userName = auth?.user?.name || 'Usuario';
+export default function InventarioIndex() {
+  const { almacenes, cargando: cargandoAlmacenes, error: errorAlmacenes, recargar: recargarAlmacenes } = useAlmacenes();
+  const { articulos, loading: cargandoArticulos } = useArticulos();
+  const { familias } = useFamiliasCatalogo();
+  const ancha = useTablaAncha();
+  const [almacenId, setAlmacenId] = useState('');
+  const [todas, setTodas] = useState([]);
+  const [cargandoFilas, setCargando] = useState(true);
+  const cargando = cargandoFilas || cargandoArticulos;
+  const [error, setError] = useState('');
+  const [busqueda, setBusqueda] = useState('');
+  const [solo, setSolo] = useState('');
+  const [modo, setModo] = useState(null); // null = ver, 'stock' o 'limites'
+  const [borrador, setBorrador] = useState({}); // { codarticulo: { stock, min, max } }
+  const [guardando, setGuardando] = useState(false);
+  const turno = useRef(0);
 
-  const [inventario, setInventario] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Con un almacén ya elegido se ve algo útil al entrar.
+  useEffect(() => { if (!almacenId && almacenes.length) setAlmacenId(String(almacenes[0].id)); }, [almacenes, almacenId]);
 
-  // Filtros
-  const [almacenId, setAlmacenId] = useState('0');
-  const [busqueda, setBusqueda]   = useState('');
-
-  // Lista de almacenes
-  const [almacenes, setAlmacenes] = useState([]);
-
-  // Modo asignación de stock inicial
-  const [isAsignandoStock, setIsAsignandoStock] = useState(false);
-  const [editStock, setEditStock] = useState({}); // { [codarticulo]: "valor" }
-
-  // Modo asignación de stock min/máx
-  const [isAsignandoMinMax, setIsAsignandoMinMax] = useState(false);
-  // Estructura: { [codarticulo]: { min: "...", max: "..." } }
-  const [editMinMax, setEditMinMax] = useState({});
-
-  useEffect(() => {
-    fetchAlmacenes();
-  }, []);
-
-  // Cargar inventario sólo si hay un almacén seleccionado (≠ "0") 
-  // y no estamos en modo asignación.
-  useEffect(() => {
-    if (!isAsignandoStock && !isAsignandoMinMax && almacenId !== '0') {
-      fetchInventario();
-    } else {
-      // Si no hay almacén, limpiar
-      setInventario([]);
-      setLoading(false);
-    }
-  }, [busqueda, almacenId]);
-
-  async function fetchAlmacenes() {
+  const cargar = useCallback(async () => {
+    if (!almacenId) return;
+    const mio = ++turno.current;
+    setCargando(true);
+    setError('');
     try {
-      const res = await fetch('/api/almacenes');
-      if (!res.ok) throw new Error('Error al obtener almacenes');
-      const data = await res.json();
-      setAlmacenes(data);
-    } catch (error) {
-      console.error('fetchAlmacenes:', error);
+      const data = await traer(`/api/inventario-inicial?almacen_id=${almacenId}`, 'No se pudo cargar el stock inicial.');
+      if (mio === turno.current) setTodas(data);
+    } catch (e) {
+      if (mio === turno.current) { setTodas([]); setError(e.message); }
+    } finally {
+      if (mio === turno.current) setCargando(false);
     }
-  }
+  }, [almacenId]);
+  useEffect(() => { cargar(); }, [cargar]);
 
-  // Cargar inventario inicial
-  async function fetchInventario() {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (almacenId !== '0') params.append('almacen_id', almacenId);
-      if (busqueda.trim() !== '') params.append('busqueda', busqueda);
+  const porCodigo = useMemo(() => new Map(articulos.map((a) => [a.codarticulo, a])), [articulos]);
+  // El servidor también envía los artículos eliminados: aquí solo se trabaja con los activos.
+  const filas = useMemo(() => (articulos.length ? todas.filter((f) => porCodigo.has(f.codarticulo)) : todas), [todas, articulos, porCodigo]);
+  const completas = useMemo(() => filas.map((f) => ({ ...f, art: porCodigo.get(f.codarticulo) ?? { codarticulo: f.codarticulo, nombrearticulo: f.nombrearticulo } })), [filas, porCodigo]);
+  const conStock = filas.filter((f) => n(f.stock_inicial) > 0).length;
+  const visibles = useMemo(
+    () => completas.filter((f) => coincideArticulo(f.art, busqueda) && (!solo || (solo === 'con') === (n(f.stock_inicial) > 0))),
+    [completas, busqueda, solo]
+  );
 
-      const url = `/api/inventario-inicial?${params.toString()}`;
-      const res = await fetch(url);
-      if (!res.ok) {
-        throw new Error(`Error al obtener inventario inicial: ${res.status}`);
-      }
-      const data = await res.json();
-      setInventario(data);
-      setLoading(false);
+  const empezar = (m) => { setBorrador({}); setModo(m); };
+  const terminar = () => { setModo(null); setBorrador({}); };
+  const escribir = (cod, campo, valor) => setBorrador((b) => ({ ...b, [cod]: { ...b[cod], [campo]: valor } }));
+  const texto = (f, campo, guardado) => borrador[f.codarticulo]?.[campo] ?? (n(guardado) ? String(n(guardado)) : '');
 
-      // Inicializar editStock y editMinMax
-      const tempStock = {};
-      const tempMinMax = {};
-      data.forEach(row => {
-        // Stock inicial
-        tempStock[row.codarticulo] = row.stock_inicial && row.stock_inicial > 0
-          ? String(row.stock_inicial)
-          : '';
+  const pendientes = useMemo(() => {
+    if (modo === 'stock') return filas.filter((f) => !(n(f.stock_inicial) > 0) && n(borrador[f.codarticulo]?.stock) > 0);
+    if (modo === 'limites') return filas.filter((f) => {
+      const b = borrador[f.codarticulo];
+      return b && ((b.min !== undefined && n(b.min) !== n(f.stock_minimo)) || (b.max !== undefined && n(b.max) !== n(f.stock_maximo)));
+    });
+    return [];
+  }, [modo, filas, borrador]);
+  const limites = (f) => ({ min: n(borrador[f.codarticulo]?.min ?? f.stock_minimo), max: n(borrador[f.codarticulo]?.max ?? f.stock_maximo) });
 
-        // Stock mínimo/máximo
-        tempMinMax[row.codarticulo] = {
-          min: row.stock_minimo ? String(row.stock_minimo) : '',
-          max: row.stock_maximo ? String(row.stock_maximo) : ''
-        };
-      });
-      setEditStock(tempStock);
-      setEditMinMax(tempMinMax);
-
-    } catch (error) {
-      console.error('fetchInventario:', error);
-      setLoading(false);
-      Swal.fire('Error', error.message, 'error');
+  const guardar = async () => {
+    setGuardando(true);
+    const fallos = [];
+    for (const f of pendientes) {
+      const base = { almacen_id: Number(almacenId), cod_articulo: f.codarticulo };
+      const { min, max } = limites(f);
+      const fallo = modo === 'stock'
+        ? await enviar('/api/inventario-inicial/registrar-stock', { ...base, stock_inicial: n(borrador[f.codarticulo].stock) })
+        : await enviar('/api/inventario-inicial/registrar-minmax', { ...base, stock_minimo: min, stock_maximo: max });
+      if (fallo) fallos.push({ cod: f.codarticulo, texto: `${f.nombrearticulo}: ${fallo}` });
     }
-  }
-
-  // ======== STOCK INICIAL ========
-  const handleAsignarStockInicial = () => {
-    setIsAsignandoStock(true);
-    setIsAsignandoMinMax(false);
-  };
-  const handleCancelarAsignacion = () => {
-    setIsAsignandoStock(false);
-    setEditStock({});
-    fetchInventario();
-  };
-  const handleGuardarStockInicial = async () => {
-    if (almacenId === '0') {
-      Swal.fire('Atención', 'Debes seleccionar un Almacén primero', 'info');
+    await cargar();
+    setGuardando(false);
+    const bien = pendientes.length - fallos.length;
+    if (fallos.length) {
+      // Lo que falló se queda escrito para reintentar.
+      setBorrador((b) => Object.fromEntries(fallos.map(({ cod }) => [cod, b[cod]])));
+      toast(`${bien ? `Se guardaron ${bien}, pero ${fallos.length} no:` : 'No se pudo guardar:'}\n${fallos.slice(0, 3).map((x) => x.texto).join('\n')}${fallos.length > 3 ? `\ny ${fallos.length - 3} más` : ''}`, 'error');
       return;
     }
-    let errores = [];
-    for (const row of inventario) {
-      // si ya tiene stock_inicial > 0, no lo cambiamos
-      if (row.stock_inicial && row.stock_inicial > 0) continue;
-
-      const val = editStock[row.codarticulo];
-      if (!val || parseFloat(val) <= 0) continue;
-
-      const body = {
-        almacen_id: parseInt(almacenId),
-        cod_articulo: row.codarticulo,
-        stock_inicial: parseFloat(val)
-      };
-
-      const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-      const res = await fetch('/api/inventario-inicial/registrar-stock', {
-        method: 'POST',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': token
-        },
-        body: JSON.stringify(body)
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        errores.push(data.message || `Error con artículo ${row.codarticulo}`);
-      }
-    }
-
-    if (errores.length > 0) {
-      Swal.fire('Error', errores.join('\n'), 'error');
-    } else {
-      Swal.fire('¡Éxito!', 'Stock inicial asignado correctamente', 'success');
-    }
-    setIsAsignandoStock(false);
-    fetchInventario();
+    toast(modo === 'stock' ? `Stock inicial guardado en ${contar(bien, 'artículo')}` : `Mínimos y máximos guardados en ${contar(bien, 'artículo')}`);
+    terminar();
   };
 
-  // ======== STOCK MIN/MÁX ========
-  const handleAsignarMinMax = () => {
-    setIsAsignandoMinMax(true);
-    setIsAsignandoStock(false);
-  };
-  const handleCancelarMinMax = () => {
-    setIsAsignandoMinMax(false);
-    setEditMinMax({});
-    fetchInventario();
-  };
-  const handleGuardarMinMax = async () => {
-    if (almacenId === '0') {
-      Swal.fire('Atención', 'Debes seleccionar un Almacén primero', 'info');
-      return;
-    }
-    let errores = [];
-    for (const row of inventario) {
-      const mm = editMinMax[row.codarticulo];
-      if (!mm) continue;
-
-      const minVal = mm.min ? parseFloat(mm.min) : 0;
-      const maxVal = mm.max ? parseFloat(mm.max) : 0;
-
-      // si no ingresaron nada, saltar
-      if (minVal === 0 && maxVal === 0) continue;
-
-      const body = {
-        almacen_id: parseInt(almacenId),
-        cod_articulo: row.codarticulo,
-        stock_minimo: minVal,
-        stock_maximo: maxVal
-      };
-
-      const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-      const res = await fetch('/api/inventario-inicial/registrar-minmax', {
-        method: 'POST',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': token
-        },
-        body: JSON.stringify(body)
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        errores.push(data.message || `Error con artículo ${row.codarticulo}`);
-      }
-    }
-
-    if (errores.length > 0) {
-      Swal.fire('Error', errores.join('\n'), 'error');
-    } else {
-      Swal.fire('¡Éxito!', 'Stock mínimo/máximo asignado correctamente', 'success');
-    }
-    setIsAsignandoMinMax(false);
-    fetchInventario();
+  const cambiarEstado = async (f) => {
+    const fallo = await enviar('/api/inventario-inicial/update-estado', { codarticulo: f.codarticulo, activo: f.activo ? 0 : 1 });
+    if (fallo) return toast(fallo, 'error');
+    setTodas((l) => l.map((x) => (x.codarticulo === f.codarticulo ? { ...x, activo: f.activo ? 0 : 1 } : x)));
+    toast(f.activo ? 'Registro desactivado' : 'Registro activado');
   };
 
-  // Toggle estado
-  const handleToggleEstado = async (row) => {
-    const newActivo = row.activo ? 0 : 1;
-    try {
-      const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-      const res = await fetch('/api/inventario-inicial/update-estado', {
-        method: 'POST',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': token
-        },
-        body: JSON.stringify({
-          codarticulo: row.codarticulo,
-          activo: newActivo
-        })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || 'Error al actualizar estado');
-      }
-      fetchInventario();
-    } catch (error) {
-      Swal.fire('Error', error.message, 'error');
-    }
-  };
+  const vacioONumero = (v) => (n(v) ? <span className="font-semibold text-slate-950">{cantidad(v)}</span> : <span className="text-sm text-slate-600">Sin definir</span>);
+  const campoLimite = (f, campo, guardado, nombre) => (
+    <CampoCifra serie={campo} etiqueta={`Stock ${nombre} de ${f.nombrearticulo}`} valor={texto(f, campo, guardado)} onCambio={(v) => escribir(f.codarticulo, campo, v)}
+      error={campo === 'max' && limites(f).max > 0 && limites(f).max < limites(f).min} className={ancha ? 'w-28' : 'w-[72px]'} />
+  );
+  const invalidos = modo === 'limites' && pendientes.some((f) => limites(f).max > 0 && limites(f).max < limites(f).min);
 
-  // Handlers de input
-  const handleChangeStock = (codart, value) => {
-    setEditStock(prev => ({
-      ...prev,
-      [codart]: value
-    }));
-  };
-  const handleChangeMinMax = (codart, field, value) => {
-    setEditMinMax(prev => ({
-      ...prev,
-      [codart]: {
-        ...prev[codart],
-        [field]: value
-      }
-    }));
-  };
-
-  // Render numérico con la función formatNumber
-  function renderNumberOrInputStock(row) {
-    // Modo edición de stock inicial
-    if (isAsignandoStock) {
-      // Si ya tiene stock_inicial > 0, no se edita
-      if (row.stock_inicial && row.stock_inicial > 0) {
-        return (
-          <div className="text-right">
-            {formatNumber(row.stock_inicial)}
-          </div>
-        );
-      }
-      // Caso sin stock => input
-      const val = editStock[row.codarticulo] ?? '';
-      return (
-        <input
-          type="number"
-          className="border p-1 w-20 text-right"
-          value={val}
-          onChange={e => handleChangeStock(row.codarticulo, e.target.value)}
-        />
-      );
-    } else {
-      // Modo lectura
-      return <div className="text-right">{formatNumber(row.stock_inicial)}</div>;
-    }
-  }
-
-  function renderNumberOrInputMin(row) {
-    // Modo edición min
-    if (isAsignandoMinMax) {
-      const mm = editMinMax[row.codarticulo] || { min: '', max: '' };
-      return (
-        <input
-          type="number"
-          className="border p-1 w-20 text-right"
-          value={mm.min}
-          onChange={e => handleChangeMinMax(row.codarticulo, 'min', e.target.value)}
-        />
-      );
-    } else {
-      return <div className="text-right">{formatNumber(row.stock_minimo)}</div>;
-    }
-  }
-
-  function renderNumberOrInputMax(row) {
-    // Modo edición max
-    if (isAsignandoMinMax) {
-      const mm = editMinMax[row.codarticulo] || { min: '', max: '' };
-      return (
-        <input
-          type="number"
-          className="border p-1 w-20 text-right"
-          value={mm.max}
-          onChange={e => handleChangeMinMax(row.codarticulo, 'max', e.target.value)}
-        />
-      );
-    } else {
-      return <div className="text-right">{formatNumber(row.stock_maximo)}</div>;
-    }
-  }
-
-  // Título
-  const selectedAlmacen = almacenes.find(a => a.id == almacenId);
-  let titulo = 'Inventario';
-  if (almacenId !== '0' && selectedAlmacen) {
-    titulo += ` de ${selectedAlmacen.nombre}`;
-  } else {
-    titulo += ` de ${userName}`;
-  }
-
-  // Columnas
-  const columns = [
+  const columnas = [
     {
       name: 'Artículo',
-      selector: row => row.nombrearticulo || 'Artículo sin nombre',
-      sortable: true,
-      grow: 2
+      selector: (f) => f.nombrearticulo,
+      sortable: !modo,
+      grow: 4,
+      minWidth: '0px',
+      cell: (f) => (
+        <CeldaArticulo nombre={f.nombrearticulo} familia={nombresFamilia(familias, f.art).familia} src={urlFoto(f.art)} detalle={`Código ${codigoVisible(f.art)}`}
+          className={cn(!ancha && modo === 'limites' && '[&>span:first-child]:hidden')}>
+          {!ancha && !modo && Boolean(f.inventario_id) && <Interruptor activo={Boolean(f.activo)} onCambio={() => cambiarEstado(f)} etiqueta={f.activo ? 'Activo' : 'Inactivo'} className="mt-2 items-center gap-2 text-sm [&>button]:mt-0" />}
+          {!ancha && !modo && (n(f.stock_minimo) > 0 || n(f.stock_maximo) > 0) && <p className="text-sm text-slate-600">Mínimo {cantidad(n(f.stock_minimo))} · máximo {n(f.stock_maximo) ? cantidad(f.stock_maximo) : 'libre'}</p>}
+        </CeldaArticulo>
+      ),
     },
     {
-      name: 'Stock Inicial',
-      width: '130px',
-      cell: row => renderNumberOrInputStock(row),
-      right: true
+      name: ancha ? 'Stock inicial' : 'Inicial',
+      selector: (f) => n(f.stock_inicial),
+      sortable: !modo,
+      right: true,
+      width: ancha ? '180px' : '132px',
+      omit: !ancha && modo === 'limites',
+      cell: (f) => (modo === 'stock' && !(n(f.stock_inicial) > 0)
+        ? <CampoCifra serie="stock" etiqueta={`Stock inicial de ${f.nombrearticulo}`} valor={texto(f, 'stock', 0)} onCambio={(v) => escribir(f.codarticulo, 'stock', v)} className={ancha ? 'w-28' : 'w-24'} />
+        : n(f.stock_inicial) ? <span className="text-lg font-bold text-slate-950">{cantidad(f.stock_inicial)}</span> : <span className="text-sm text-slate-600">Sin registrar</span>),
     },
+    { name: 'Mínimo', selector: (f) => n(f.stock_minimo), sortable: !modo, right: true, width: ancha ? '160px' : '90px', style: ancha ? undefined : { paddingLeft: '4px', paddingRight: '4px' }, omit: !ancha && modo !== 'limites', cell: (f) => (modo === 'limites' ? campoLimite(f, 'min', f.stock_minimo, 'mínimo') : vacioONumero(f.stock_minimo)) },
+    { name: 'Máximo', selector: (f) => n(f.stock_maximo), sortable: !modo, right: true, width: ancha ? '160px' : '100px', omit: !ancha && modo !== 'limites', cell: (f) => (modo === 'limites' ? campoLimite(f, 'max', f.stock_maximo, 'máximo') : vacioONumero(f.stock_maximo)) },
     {
-      name: 'Stock Mín.',
-      width: '130px',
-      cell: row => renderNumberOrInputMin(row),
-      right: true
+      name: 'Activo',
+      width: '110px',
+      omit: Boolean(modo) || !ancha,
+      style: { justifyContent: 'flex-end' },
+      cell: (f) => (f.inventario_id
+        ? <Interruptor activo={Boolean(f.activo)} onCambio={() => cambiarEstado(f)} etiqueta={`Registro activo de ${f.nombrearticulo}`} className="[&>span]:sr-only" />
+        : null),
     },
-    {
-      name: 'Stock Máx.',
-      width: '130px',
-      cell: row => renderNumberOrInputMax(row),
-      right: true
-    },
-    {
-      name: 'Estado',
-      width: '150px',
-      cell: row => (
-        <div
-          onClick={() => handleToggleEstado(row)}
-          style={{ cursor: 'pointer' }}
-        >
-          <EstadoIndicador estado={row.activo} />
-        </div>
-      )
-    }
   ];
 
+  const sinAlmacen = !cargandoAlmacenes && !errorAlmacenes && !almacenes.length;
+
   return (
-    <MainLayout>
-      <div className="container mx-auto p-6 bg-white shadow-lg rounded-lg">
+    <Pagina titulo="Stock inicial" descripcion="Con cuánto empieza cada artículo. Se anota una sola vez."
+      acciones={!modo && !sinAlmacen && (
+        <>
+          <Boton icono={SlidersHorizontal} onClick={() => empezar('limites')} disabled={cargando || !filas.length} className="max-sm:w-full">Poner mínimos y máximos</Boton>
+          <Boton variante="primario" icono={PackagePlus} onClick={() => empezar('stock')} disabled={cargando || !filas.length || conStock === filas.length} className="max-sm:w-full">Anotar stock inicial</Boton>
+        </>
+      )}>
+      <AvisoError onReintentar={recargarAlmacenes}>{errorAlmacenes}</AvisoError>
+      <AvisoError onReintentar={cargar}>{error}</AvisoError>
 
-        {/* Encabezado con título y botones */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-2">
-          <h1 className="text-3xl font-bold">{titulo}</h1>
-
-          {/* Botones de asignación */}
-          <div className="flex flex-wrap gap-2">
-            {/* Botón Stock Inicial */}
-            {!isAsignandoStock && !isAsignandoMinMax ? (
-              <button
-                className="bg-marca-600 text-white px-4 py-2 rounded hover:bg-marca-700 transition"
-                onClick={handleAsignarStockInicial}
-                disabled={almacenId === '0'}
-              >
-                Asignar Stock Inicial
-              </button>
-            ) : (
-              isAsignandoStock && (
-                <div className="flex items-center gap-2">
-                  <button
-                    className="bg-gray-400 text-white px-4 py-2 rounded hover:bg-gray-500 transition"
-                    onClick={handleCancelarAsignacion}
-                  >
-                    Cancelar Asignación
-                  </button>
-                  <button
-                    className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 transition"
-                    onClick={handleGuardarStockInicial}
-                  >
-                    Guardar Stock
-                  </button>
-                </div>
-              )
+      {sinAlmacen ? (
+        <Tarjeta>
+          <Vacio icono={Warehouse} titulo="Primero crea un almacén" detalle="El stock se guarda por almacén; basta con uno para empezar.">
+            <Boton variante="primario" href="/almacenes">Ir a Almacenes</Boton>
+          </Vacio>
+        </Tarjeta>
+      ) : (
+        <ListaConTabla
+          resumen={cargando ? null : `${conStock} de ${contar(filas.length, 'artículo')} con stock inicial`}
+          filtros={(
+            <>
+              {almacenes.length > 1 && (
+                <Selector valor={almacenId} onCambio={setAlmacenId} disabled={Boolean(modo)} aria-label="Almacén" className="min-w-0 max-sm:w-full">
+                  {almacenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+                </Selector>
+              )}
+              <Buscador valor={busqueda} onCambio={setBusqueda} placeholder="Nombre, código o código de barras" />
+              <Selector valor={solo} onCambio={setSolo} aria-label="Stock inicial" className="max-sm:w-full" opciones={[{ valor: '', nombre: 'Ver todos' }, { valor: 'sin', nombre: 'Sin stock inicial' }, { valor: 'con', nombre: 'Con stock inicial' }]} />
+            </>
+          )}
+        >
+          <TablaLista
+            columnas={columnas}
+            datos={visibles}
+            keyField="codarticulo"
+            cargando={cargando}
+            buscando={Boolean(busqueda.trim() || solo)}
+            porPagina={50}
+            vacio={(
+              <Vacio icono={PackageOpen} titulo="Aún no hay artículos" detalle="Crea tus artículos y vuelve para decir cuántos tienes.">
+                <Boton variante="primario" href="/articulos-manage">Ir a Artículos</Boton>
+              </Vacio>
             )}
+          />
+        </ListaConTabla>
+      )}
 
-            {/* Botón Stock Min/Max */}
-            {!isAsignandoMinMax && !isAsignandoStock ? (
-              <button
-                className="bg-marca-500 text-white px-4 py-2 rounded hover:bg-marca-600 transition"
-                onClick={handleAsignarMinMax}
-                disabled={almacenId === '0'}
-              >
-                Asignar Min/Max
-              </button>
-            ) : (
-              isAsignandoMinMax && (
-                <div className="flex items-center gap-2">
-                  <button
-                    className="bg-gray-400 text-white px-4 py-2 rounded hover:bg-gray-500 transition"
-                    onClick={handleCancelarMinMax}
-                  >
-                    Cancelar Min/Max
-                  </button>
-                  <button
-                    className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 transition"
-                    onClick={handleGuardarMinMax}
-                  >
-                    Guardar Min/Max
-                  </button>
-                </div>
-              )
-            )}
-          </div>
-        </div>
-
-        {/* Filtros */}
-        <div className="flex flex-wrap justify-between items-end gap-6 mb-4">
-          {/* Selector de Almacén */}
-          <div className="flex flex-col">
-            <label className="text-sm font-medium text-gray-700">Almacén</label>
-            <select
-              value={almacenId}
-              onChange={e => setAlmacenId(e.target.value)}
-              className="border rounded px-2 py-1 w-52"
-              disabled={isAsignandoStock || isAsignandoMinMax}
-            >
-              <option value="0">-- Seleccione --</option>
-              {almacenes.map(a => (
-                <option key={a.id} value={a.id}>{a.nombre}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Búsqueda */}
-          <div className="flex flex-col">
-            <label className="text-sm font-medium text-gray-700">Buscar Artículo</label>
-            <input
-              type="text"
-              className="border rounded px-3 py-1"
-              style={{ width: '350px' }}
-              value={busqueda}
-              onChange={e => setBusqueda(e.target.value)}
-              disabled={isAsignandoStock || isAsignandoMinMax}
-              placeholder="Búsqueda en tiempo real"
-            />
-          </div>
-        </div>
-
-        <DataTable
-          columns={columns}
-          data={inventario}
-          customStyles={customStyles}
-          pagination={false}
-          progressPending={loading}
-          progressComponent={<div className="p-4">Cargando inventario...</div>}
-          noDataComponent={
-            almacenId === '0'
-              ? <div className="p-4">Elige un almacén para ver sus productos.</div>
-              : <div className="p-4">No se encontraron artículos.</div>
-          }
-          highlightOnHover
-          pointerOnHover
-        />
-      </div>
-    </MainLayout>
+      <BarraEdicion
+        visible={Boolean(modo)}
+        texto={invalidos ? 'Hay un máximo menor que su mínimo' : pendientes.length ? `${contar(pendientes.length, 'artículo')} por guardar` : modo === 'stock' ? 'Escribe cuántos tienes de cada artículo' : 'Escribe el mínimo y el máximo de cada artículo'}
+        ayuda={modo === 'stock' ? 'Enter pasa al siguiente. Una vez guardado ya no se cambia aquí: revisa antes de guardar.' : 'Enter pasa al siguiente. Al llegar al mínimo, Stock avisa que está por agotarse.'}
+        textoGuardar={modo === 'stock' ? 'Guardar stock inicial' : 'Guardar límites'}
+        puedeGuardar={pendientes.length > 0 && !invalidos}
+        guardando={guardando}
+        onGuardar={guardar}
+        onCancelar={terminar}
+      />
+    </Pagina>
   );
 }

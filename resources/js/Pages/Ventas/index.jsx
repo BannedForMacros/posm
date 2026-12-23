@@ -1,40 +1,69 @@
-// resources/js/Pages/Ventas/index.jsx
+// Ventas registradas: buscar una, ver su detalle, reimprimirla, anularla o devolver.
 import React, { useMemo, useState } from 'react';
-import { Head, Link } from '@inertiajs/react';
-import DataTable from 'react-data-table-component';
-import { ChevronDown, Eye, Plus, Printer, Search } from 'lucide-react';
-import MainLayout from '@/Layouts/MainLayout';
-import { toast } from '@/Pages/ArticuloManage/hooks/useArticulos';
-import { AvisoError, Boton, BotonIcono, claseBoton, claseInput } from '@/Pages/Caja/components/comunes';
-import { contienePalabras, estilosTabla } from '@/Pages/Caja/utils/tabla';
+import { usePage } from '@inertiajs/react';
+import { ChevronDown, Eye, Printer, ReceiptText, ScanBarcode, SearchX } from 'lucide-react';
+import { Acciones, AvisoError, Boton, BotonIcono, Buscador, Cifras, Esqueleto, ListaConTabla, Pagina, Selector, Tabla, Vacio, foco, toast } from '@/Components/kit';
+import { cn } from '@/lib/utils';
+import { contienePalabras } from '@/Pages/Caja/utils/tabla';
 import { EstadoVenta, TotalVenta } from './components/EstadoVenta';
 import ViewModal from './components/ViewModal';
 import { useVentas } from './hooks/useVentas';
-import { emision, formatoFecha } from './utils/fecha';
+import { emision, formatoFecha, formatoHora } from './utils/fecha';
 import { imprimirVenta } from './utils/ticket';
+import { formatoSoles } from './utils/venta';
 import { ANULADA, DEVUELTA, VIGENTE, claveVenta, comprobante, estadoVenta } from './utils/ventas';
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Setiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const POR_PAGINA = 25;
 const FILTROS = { texto: '', estado: '', mes: '', anio: '' };
 
-// data-tag deja que el clic sobre el texto también abra el detalle de la fila.
-const T = ({ children, className = '' }) => <span data-tag="allowRowEvents" className={className}>{children}</span>;
 const cliente = (v) => v.RAZONSOCIALCLI || 'Clientes varios';
+const documento = (v) => String(v.NUMERODOCUMENTOCLI ?? '').replace(/^-$/, '');
 const imprimir = (v) => imprimirVenta(v, { copia: true, alFallar: () => toast('No se pudo preparar la impresión', 'error') });
+const monto = (n) => <span className="whitespace-nowrap text-xl sm:text-2xl">{formatoSoles(n)}</span>;
+
+// pointer-events-none deja que el clic sobre el texto también abra el detalle de la fila.
+const DosLineas = ({ arriba, abajo, className }) => (
+  <div className={cn('pointer-events-none min-w-0 py-1', className)}><div className="break-words font-medium text-slate-950">{arriba}</div>{abajo && <div className="break-words text-sm text-slate-600">{abajo}</div>}</div>
+);
+
+/** Lo que suman las ventas que se están viendo. Quien no administra solo ve cuántas: con cierre a ciegas no debe saber cuánto se vendió. */
+const Resumen = ({ ventas, periodo, conMontos }) => {
+  const de = (estado) => ventas.filter((v) => estadoVenta(v) === estado);
+  const [anuladas, devueltas] = [de(ANULADA), de(DEVUELTA)];
+  const cuentan = ventas.length - anuladas.length;
+  const suma = (lista, campo) => lista.reduce((s, v) => s + (Number(v[campo]) || 0), 0);
+  const bruto = suma(ventas, 'TOTAL_VENTA') - suma(anuladas, 'TOTAL_VENTA');
+  const devuelto = suma(devueltas, 'devuelto');
+  const n = (x) => x.toLocaleString('es-PE');
+  return (
+    <Cifras cifras={conMontos ? [
+      { nombre: 'Vendido', valor: monto(bruto - devuelto), nota: periodo },
+      { nombre: 'Ventas', valor: n(cuentan), nota: cuentan ? `${formatoSoles(bruto / cuentan)} en promedio` : null },
+      { nombre: 'Con devolución', valor: n(devueltas.length), nota: devuelto > 0 ? `${formatoSoles(devuelto)} devueltos` : 'Ninguna' },
+      { nombre: 'Anuladas', valor: n(anuladas.length), nota: anuladas.length ? `${formatoSoles(suma(anuladas, 'TOTAL_VENTA'))} sin cobrar` : 'Ninguna' },
+    ] : [
+      { nombre: 'Ventas', valor: n(cuentan), nota: periodo },
+      { nombre: 'Con devolución', valor: n(devueltas.length) },
+      { nombre: 'Anuladas', valor: n(anuladas.length) },
+    ]} />
+  );
+};
 
 const VentasIndex = () => {
+  const { empresaActual } = usePage().props;
   const { ventas, loading, error, loadVentas } = useVentas();
   const [filtros, setFiltros] = useState(FILTROS);
   const [visibles, setVisibles] = useState(POR_PAGINA);
   const [reinicio, setReinicio] = useState(false);
   const [abierta, setAbierta] = useState(null);
 
-  const filtrar = (campo) => (e) => {
-    setFiltros((f) => ({ ...f, [campo]: e.target.value }));
+  const cambiar = (nuevos) => {
+    setFiltros((f) => ({ ...f, ...nuevos }));
     setVisibles(POR_PAGINA);
     setReinicio((r) => !r);
   };
+  const filtrar = (campo) => (valor) => cambiar({ [campo]: valor });
 
   const anios = useMemo(() => [...new Set(ventas.map((v) => String(v.FEMI_VENTA ?? '').slice(0, 4)).filter((a) => /^\d{4}$/.test(a)))].sort().reverse(), [ventas]);
   const filtradas = useMemo(() => ventas.filter((v) => {
@@ -45,129 +74,100 @@ const VentasIndex = () => {
       && contienePalabras(`${comprobante(v)} ${cliente(v)} ${v.NUMERODOCUMENTOCLI ?? ''}`, filtros.texto);
   }), [ventas, filtros]);
 
+  const mes = filtros.mes && MESES[filtros.mes - 1];
+  const periodo = filtros.texto || filtros.estado ? 'De lo que estás viendo' : mes ? `${mes}${filtros.anio ? ` de ${filtros.anio}` : ' de todos los años'}` : filtros.anio ? `En ${filtros.anio}` : 'En todo el historial';
+
+  // `right` va como número: con `true` el navegador se queja en la consola.
   const columnas = [
-    {
-      name: 'Fecha', selector: (v) => `${v.FEMI_VENTA ?? ''} ${v.HORAEMISION ?? ''}`, sortable: true, width: '150px',
-      cell: (v) => <T className="tabular-nums">{formatoFecha(v.FEMI_VENTA)} <span className="pointer-events-none text-slate-600">{String(v.HORAEMISION ?? '').slice(0, 5)}</span></T>,
-    },
-    { name: 'Comprobante', selector: comprobante, sortable: true, minWidth: '190px', cell: (v) => <T className="tabular-nums">{comprobante(v)}</T> },
-    { name: 'Cliente', selector: cliente, sortable: true, grow: 2, minWidth: '180px', cell: (v) => <T className="break-words py-2">{cliente(v)}</T> },
-    { name: 'Estado', selector: estadoVenta, sortable: true, width: '185px', cell: (v) => <EstadoVenta venta={v} /> },
-    { name: 'Total', selector: (v) => Number(v.TOTAL_VENTA) || 0, sortable: true, right: true, width: '145px', cell: (v) => <TotalVenta venta={v} className="font-medium" /> },
-    {
-      name: '', width: '120px', right: true,
-      cell: (v) => (
-        <div className="flex">
-          <BotonIcono icono={Eye} etiqueta={`Ver ${comprobante(v)}`} onClick={() => setAbierta(v)} />
-          <BotonIcono icono={Printer} etiqueta={`Reimprimir ${comprobante(v)}`} onClick={() => imprimir(v)} />
-        </div>
-      ),
-    },
+    { name: 'Venta', selector: comprobante, sortable: true, grow: 1.5, cell: (v) => <DosLineas className="tabular-nums" arriba={comprobante(v)} /> },
+    { name: 'Fecha', selector: (v) => `${v.FEMI_VENTA ?? ''} ${v.HORAEMISION ?? ''}`, sortable: true, grow: 1, cell: (v) => <DosLineas className="tabular-nums" arriba={formatoFecha(v.FEMI_VENTA)} abajo={formatoHora(v.HORAEMISION)} /> },
+    { name: 'Cliente', selector: cliente, sortable: true, grow: 2.4, cell: (v) => <DosLineas arriba={cliente(v)} abajo={documento(v) && `${v.TIPODOCUMENTOCLI || 'Documento'} ${documento(v)}`} /> },
+    { name: 'Atendió', selector: (v) => v.CREA_USUARIO ?? '', sortable: true, grow: 1.2, cell: (v) => <span className="pointer-events-none break-words text-slate-700">{v.CREA_USUARIO || '—'}</span> },
+    { name: 'Total', selector: (v) => Number(v.TOTAL_VENTA) || 0, sortable: true, right: 1, grow: 1.4,
+      cell: (v) => <DosLineas className="flex flex-col items-end gap-1 text-right" arriba={<TotalVenta venta={v} className="font-semibold" />} abajo={<EstadoVenta venta={v} />} /> },
+    { name: '', width: '116px', right: 1, cell: (v) => (
+      <Acciones>
+        <BotonIcono icono={Printer} etiqueta={`Reimprimir ${comprobante(v)}`} onClick={() => imprimir(v)} />
+        <BotonIcono icono={Eye} etiqueta={`Ver ${comprobante(v)}`} onClick={() => setAbierta(v)} />
+      </Acciones>
+    ) },
   ];
 
-  const esqueleto = (
-    <div className="w-full space-y-2 py-3 motion-safe:animate-pulse" role="status" aria-label="Cargando ventas">
-      {Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-12 rounded-lg bg-slate-100" />)}
-    </div>
-  );
-  const vacio = ventas.length ? (
-    <div className="w-full py-12 text-center">
-      <p className="text-base text-slate-600">Ninguna venta coincide con tu búsqueda.</p>
-      <Boton className="mt-3" onClick={() => setFiltros(FILTROS)}>Ver todas</Boton>
-    </div>
-  ) : (
-    <div className="w-full py-12 text-center">
-      <p className="text-lg font-semibold text-slate-950">Aún no hay ventas</p>
-      <p className="mt-1 text-base text-slate-600">Las que cobres en el punto de venta aparecerán aquí.</p>
-    </div>
-  );
-  const claseFiltro = claseInput(false, 'mt-0 pr-9');
+  const filtrando = Object.values(filtros).some(Boolean);
+  const vacio = filtrando && ventas.length
+    ? <Vacio icono={SearchX} titulo="Ninguna venta coincide" detalle="Prueba con otra palabra o quita los filtros."><Boton onClick={() => cambiar(FILTROS)}>Ver todas</Boton></Vacio>
+    : <Vacio icono={ReceiptText} titulo="Aún no hay ventas" detalle="Las que cobres en el punto de venta aparecerán aquí."><Boton href="/pos" variante="cobrar" icono={ScanBarcode}>Vender</Boton></Vacio>;
 
   return (
-    <MainLayout>
-      <Head title="Ventas" />
-      <div className="w-full space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold text-slate-950">Ventas</h1>
-          <Link href="/pos" className={claseBoton('primario')}><Plus className="h-[18px] w-[18px]" aria-hidden="true" /> Nueva venta</Link>
-        </div>
+    <Pagina titulo="Ventas" descripcion="Busca una venta para ver su detalle, reimprimirla, anularla o devolver."
+      acciones={<Boton href="/pos" variante="cobrar" icono={ScanBarcode}>Nueva venta</Boton>}>
+      <AvisoError onReintentar={loadVentas}>{error}</AvisoError>
 
-        <AvisoError onReintentar={loadVentas}>{error}</AvisoError>
+      {!(error && ventas.length === 0) && (
+        <>
+          {loading ? <Esqueleto className="h-[104px] rounded-tarjeta" />
+            : ventas.length > 0 && <Resumen ventas={filtradas} periodo={periodo} conMontos={['admin', 'superadmin'].includes(empresaActual?.rol)} />}
 
-        {!(error && ventas.length === 0) && (
-          <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
-            <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1fr)_190px_170px_130px]">
-              <div className="relative col-span-2 lg:col-span-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-500" aria-hidden="true" />
-                <input type="search" value={filtros.texto} aria-label="Buscar venta" placeholder="Número, cliente o documento" className={claseInput(false, 'mt-0 pl-10')} onChange={filtrar('texto')} />
-              </div>
-              <select value={filtros.estado} aria-label="Filtrar por estado" className={`${claseFiltro} col-span-2 sm:col-span-1`} onChange={filtrar('estado')}>
-                <option value="">Todos los estados</option>
-                <option value={VIGENTE}>Sin cambios</option>
-                <option value={DEVUELTA}>Con devolución</option>
-                <option value={ANULADA}>Anuladas</option>
-              </select>
-              <select value={filtros.mes} aria-label="Filtrar por mes" className={claseFiltro} onChange={filtrar('mes')}>
-                <option value="">Todo mes</option>
-                {MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-              </select>
-              <select value={filtros.anio} aria-label="Filtrar por año" className={claseFiltro} onChange={filtrar('anio')}>
-                <option value="">Todo año</option>
-                {anios.map((a) => <option key={a} value={a}>{a}</option>)}
-              </select>
+          <ListaConTabla
+            filtros={(
+              <>
+                <Buscador valor={filtros.texto} onCambio={filtrar('texto')} placeholder="Número, cliente o documento" />
+                <Selector aria-label="Filtrar por estado" valor={filtros.estado} onCambio={filtrar('estado')} className="w-full sm:w-auto">
+                  <option value="">Todos los estados</option>
+                  <option value={VIGENTE}>Sin cambios</option>
+                  <option value={DEVUELTA}>Con devolución</option>
+                  <option value={ANULADA}>Anuladas</option>
+                </Selector>
+                <div className="flex w-full gap-2 sm:w-auto">
+                  <Selector aria-label="Filtrar por mes" valor={filtros.mes} onCambio={filtrar('mes')} className="min-w-0 flex-1 sm:flex-none">
+                    <option value="">Todos los meses</option>
+                    {MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+                  </Selector>
+                  <Selector aria-label="Filtrar por año" valor={filtros.anio} onCambio={filtrar('anio')} className="min-w-0 flex-1 sm:flex-none">
+                    <option value="">Todos los años</option>
+                    {anios.map((a) => <option key={a} value={a}>{a}</option>)}
+                  </Selector>
+                </div>
+              </>
+            )}
+            resumen={!loading && `${filtradas.length.toLocaleString('es-PE')} ${filtradas.length === 1 ? 'comprobante' : 'comprobantes'}`}>
+            <div className="hidden lg:block">
+              <Tabla columnas={columnas} datos={filtradas} cargando={loading} vacio={vacio} keyField="clave" porPagina={POR_PAGINA}
+                paginationResetDefaultPage={reinicio} pointerOnHover onRowClicked={setAbierta} />
             </div>
 
-            <div className="hidden md:block">
-              <DataTable
-                columns={columnas}
-                data={filtradas}
-                keyField="clave"
-                customStyles={estilosTabla}
-                progressPending={loading}
-                progressComponent={esqueleto}
-                noDataComponent={vacio}
-                pagination
-                paginationPerPage={POR_PAGINA}
-                paginationRowsPerPageOptions={[25, 50, 100]}
-                paginationResetDefaultPage={reinicio}
-                paginationComponentOptions={{ rowsPerPageText: 'Filas por página', rangeSeparatorText: 'de' }}
-                highlightOnHover
-                pointerOnHover
-                onRowClicked={setAbierta}
-              />
+            <div className="border-t border-slate-200 lg:hidden">
+              {loading ? <div className="space-y-3 p-5" role="status" aria-label="Cargando ventas">{[0, 1, 2, 3, 4].map((i) => <Esqueleto key={i} className="h-14" />)}</div>
+                : filtradas.length === 0 ? vacio : (
+                  <>
+                    <ul className="divide-y divide-slate-100">
+                      {filtradas.slice(0, visibles).map((v) => (
+                        <li key={claveVenta(v)}>
+                          <button type="button" onClick={() => setAbierta(v)}
+                            className={cn('flex w-full items-start justify-between gap-3 px-5 py-3.5 text-left transition-colors duration-150 active:bg-slate-100', foco, 'focus-visible:ring-inset focus-visible:ring-offset-0')}>
+                            <span className="min-w-0">
+                              <span className="block break-words font-semibold text-slate-950">{cliente(v)}</span>
+                              <span className="block text-sm tabular-nums text-slate-600">{comprobante(v)}</span>
+                              <span className="block text-sm tabular-nums text-slate-600">{emision(v)}</span>
+                            </span>
+                            <span className="flex shrink-0 flex-col items-end gap-1.5">
+                              <TotalVenta venta={v} className="text-base font-semibold" />
+                              <EstadoVenta venta={v} />
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    {filtradas.length > visibles && <div className="border-t border-slate-100 p-4"><Boton icono={ChevronDown} className="w-full" onClick={() => setVisibles((n) => n + POR_PAGINA)}>Ver más ventas</Boton></div>}
+                  </>
+                )}
             </div>
-
-            <div className="md:hidden">
-              {loading ? esqueleto : filtradas.length === 0 ? vacio : (
-                <>
-                  <ul className="divide-y divide-slate-200 border-t border-slate-200">
-                    {filtradas.slice(0, visibles).map((v) => (
-                      <li key={claveVenta(v)}>
-                        <button type="button" onClick={() => setAbierta(v)}
-                          className="flex w-full items-start justify-between gap-3 rounded-lg py-3 text-left text-[15px] transition-colors duration-150 active:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-600">
-                          <span className="min-w-0">
-                            <span className="block text-base font-semibold tabular-nums text-slate-950">{comprobante(v)}</span>
-                            <span className="block break-words text-slate-600">{cliente(v)}</span>
-                            <span className="block tabular-nums text-slate-600">{emision(v)}</span>
-                          </span>
-                          <span className="flex shrink-0 flex-col items-end gap-1.5">
-                            <TotalVenta venta={v} className="text-base font-semibold" />
-                            <EstadoVenta venta={v} />
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  {filtradas.length > visibles && <Boton icono={ChevronDown} className="mt-3 w-full" onClick={() => setVisibles((n) => n + POR_PAGINA)}>Ver más ventas</Boton>}
-                </>
-              )}
-            </div>
-          </section>
-        )}
-      </div>
+          </ListaConTabla>
+        </>
+      )}
 
       {abierta && <ViewModal key={claveVenta(abierta)} venta={abierta} onClose={() => setAbierta(null)} onCambio={loadVentas} />}
-    </MainLayout>
+    </Pagina>
   );
 };
 

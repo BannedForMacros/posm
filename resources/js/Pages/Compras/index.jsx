@@ -1,257 +1,102 @@
-import React, { useState, useMemo } from 'react';
-import MainLayout from '@/Layouts/MainLayout';
-import DataTable from 'react-data-table-component';
-import IconButton from '@/Components/ui/IconButton';
-import { Plus, Eye, Edit, Trash2, Search } from 'lucide-react';
-import { customStyles } from './styles/tableStyles';
+// Compras a proveedores. Cada una suma al stock del almacén elegido.
+import React, { useMemo, useState } from 'react';
+import { Eye, Pencil, Plus, ReceiptText, Trash2 } from 'lucide-react';
+import { Acciones, AvisoError, Boton, BotonIcono, Buscador, Cifras, ListaConTabla, Pagina, Selector, Vacio } from '@/Components/kit';
+import { redondear } from '@/Pages/Caja/utils/caja';
+import { contienePalabras } from '@/Pages/Caja/utils/tabla';
+import { formatoSoles } from '@/Pages/Ventas/utils/venta';
+import CompraDetalle from './components/CompraDetalle';
+import CompraForm from './components/CompraForm';
+import { DosLineas, Lista, fechaCorta, plural } from './components/Lista';
 import { useCompras } from './hooks/useCompras';
+import { NOTA_CREDITO, comprobante, resumenMeses } from './utils';
 
-import CreateModal from './components/CreateModal';
-import EditModal from './components/EditModal';
-import ViewModal from './components/ViewModal';
+const notaMes = (m) => `${m.cuantas ? plural(m.cuantas, 'compra', 'compras') : 'Sin compras'}${m.notas ? `, sin contar ${plural(m.notas, 'nota de crédito', 'notas de crédito')}` : ''}`;
 
-export default function Index() {
-  const { facturaciones, loading, editarCompra, eliminarCompra, loadFacturaciones } = useCompras();
+export default function ComprasIndex() {
+  const { compras, cargando, error, recargar, eliminar } = useCompras();
+  const [busqueda, setBusqueda] = useState('');
+  const [tipo, setTipo] = useState('');
+  const [mes, setMes] = useState('');
+  const [formulario, setFormulario] = useState({ abierto: false, compra: null });
+  const [vista, setVista] = useState({ abierto: false, compra: null });
 
-  // Control de modales
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [isEditOpen, setIsEditOpen] = useState(false);
-  const [compraEditar, setCompraEditar] = useState(null);
+  const tipos = useMemo(() => [...new Set(compras.map((c) => c.tipo_documento_descripcion).filter(Boolean))].sort(), [compras]);
+  const [este, anterior] = useMemo(() => resumenMeses(compras), [compras]);
+  const ultima = useMemo(() => compras.reduce((a, c) => (!a || String(c.fecha) > String(a.fecha) ? c : a), null), [compras]);
 
-  const [isViewOpen, setIsViewOpen] = useState(false);
-  const [compraView, setCompraView] = useState(null);
+  const filtradas = useMemo(() => compras.filter((c) => (!tipo || c.tipo_documento_descripcion === tipo) && (!mes || String(c.fecha).startsWith(mes))
+    && contienePalabras([fechaCorta(c.fecha), c.nombre_proveedor, c.ruc_proveedor, comprobante(c), c.num_serie, c.num_documento, c.valor_compra, c.almacen_nombre].join(' '), busqueda)), [compras, tipo, mes, busqueda]);
 
-  // Texto de búsqueda global
-  const [searchText, setSearchText] = useState('');
+  const crear = () => setFormulario({ abierto: true, compra: null });
+  const editar = (compra) => { setVista((v) => ({ ...v, abierto: false })); setFormulario({ abierto: true, compra }); };
+  const ver = (compra) => setVista({ abierto: true, compra });
+  // Con notas de crédito en la lista, sumar los totales no diría lo que se compró.
+  const conNotas = filtradas.some((c) => Number(c.tipo_documento) === NOTA_CREDITO);
+  const filtrando = Boolean(busqueda.trim() || tipo || mes);
 
-  /**
-   * Filtrado en memoria de los datos:
-   * Convertimos todos los campos relevantes (fecha, proveedor, RUC, serie, doc, valor_compra)
-   * a un string, y verificamos si incluye el texto buscado.
-   */
-  const filteredFacturaciones = useMemo(() => {
-    const lowerSearch = searchText.toLowerCase();
-
-    return facturaciones.filter((row) => {
-      // Fecha como string local (fecha + hora)
-      let fechaStr = '';
-      if (row.fecha) {
-        const fechaObj = new Date(row.fecha);
-        fechaStr = fechaObj.toLocaleString('es-PE').toLowerCase(); 
-        // Ej: "12/03/23 10:15 a. m."
-      }
-
-      const provName = (row.nombre_proveedor || '').toLowerCase();
-      const provRuc  = (row.ruc_proveedor || '').toLowerCase();
-      const serie    = row.num_serie ? String(row.num_serie).toLowerCase() : '';
-      const numero   = row.num_documento ? String(row.num_documento).toLowerCase() : '';
-      const valor    = row.valor_compra ? String(row.valor_compra).toLowerCase() : '';
-
-      // Unimos todo en un solo string
-      const combined = [
-        fechaStr, 
-        provName, 
-        provRuc, 
-        serie, 
-        numero, 
-        valor
-      ].join(' ');
-
-      return combined.includes(lowerSearch);
-    });
-  }, [facturaciones, searchText]);
-
-  // Columnas
-  const columns = [
-    {
-      name: 'Fecha',
-      cell: row => {
-        if (!row.fecha) return 'Sin fecha';
-        const fechaObj = new Date(row.fecha);
-
-        const fecha = fechaObj.toLocaleDateString('es-PE', {
-          day: '2-digit',
-          month: '2-digit',
-          year: '2-digit'
-        });
-        const hora = fechaObj.toLocaleTimeString('es-PE', {
-          hour: '2-digit',
-          minute: '2-digit'
-        });
-
-        return (
-          <div>
-            <div>{fecha}</div>
-            <div className="text-xs text-gray-500">{hora}</div>
-          </div>
-        );
-      },
-      width: '110px',
-      sortable: true,
-    },
-    {
-      name: 'Comprobante',
-      cell: row => {
-        const serie = row.num_serie || '---';
-        const numero = row.num_documento || '---';
-        const tipo = row.tipo_documento_descripcion || '';
-        return (
-          <div>
-            <div className="font-medium">{serie} - {numero}</div>
-            {tipo && <div className="text-xs text-gray-500">{tipo}</div>}
-          </div>
-        );
-      },
-      width: '160px',
-      sortable: true,
-    },
-    {
-      name: 'Proveedor',
-      cell: row => {
-        const nombre = row.nombre_proveedor || 'N/A';
-        const ruc = row.ruc_proveedor || '---';
-        return (
-          <div>
-            <div className="font-medium">{nombre}</div>
-            <div className="text-xs text-gray-500">{ruc}</div>
-          </div>
-        );
-      },
-      grow: 2,
-      sortable: true,
-    },
-    {
-      name: 'Almacén',
-      selector: row => row.almacen_nombre || '',
-      cell: row => (row.almacen_nombre ? (
-        <div>
-          <div className="font-medium">{row.almacen_nombre}</div>
-          {row.sucursal_nombre && <div className="text-xs text-gray-500">{row.sucursal_nombre}</div>}
-        </div>
-      ) : <span className="text-xs text-gray-400">Sin almacén</span>),
-      grow: 1.5,
-      sortable: true,
-    },
-    {
-      // Aumentamos el width para que quepa "Valor Compra"
-      name: 'Valor Compra',
-      cell: row => {
-        const valor = parseFloat(row.valor_compra || 0).toFixed(2);
-        return <div className="text-right">S/ {valor}</div>;
-      },
-      width: '160px', // más ancho para no truncar
-      right: true,
-      sortable: true,
-    },
-    {
-      name: 'Acciones',
-      cell: row => (
-        <div className="flex gap-2">
-          <IconButton
-            icon={Eye}
-            label="Ver"
-            variant="info"
-            size="sm"
-            onClick={() => {
-              setCompraView(row);
-              setIsViewOpen(true);
-            }}
-          />
-          <IconButton
-            icon={Edit}
-            label="Editar"
-            variant="warning"
-            size="sm"
-            onClick={() => {
-              setCompraEditar(row);
-              setIsEditOpen(true);
-            }}
-          />
-          <IconButton
-            icon={Trash2}
-            label="Eliminar"
-            variant="danger"
-            size="sm"
-            onClick={() => eliminarCompra(row.id)}
-          />
-        </div>
-      ),
-      width: '180px',
-      right: true,
-    }
+  const acciones = (c) => (
+    <Acciones>
+      <BotonIcono icono={Eye} etiqueta={`Ver ${comprobante(c)}`} onClick={() => ver(c)} />
+      <BotonIcono icono={Pencil} etiqueta={`Editar ${comprobante(c)}`} onClick={() => editar(c)} />
+      <BotonIcono icono={Trash2} tono="peligro" etiqueta={`Eliminar ${comprobante(c)}`} onClick={() => eliminar(c)} />
+    </Acciones>
+  );
+  const columnas = [
+    { name: 'Fecha', selector: (c) => c.fecha, sortable: true, width: '130px', cell: (c) => <span className="tabular-nums">{fechaCorta(c.fecha)}</span> },
+    { name: 'Proveedor', selector: (c) => c.nombre_proveedor, sortable: true, grow: 2.4, cell: (c) => <DosLineas titulo={c.nombre_proveedor} detalle={`RUC ${c.ruc_proveedor}`} /> },
+    { name: 'Comprobante', selector: comprobante, sortable: true, grow: 1.4, cell: (c) => <DosLineas titulo={comprobante(c)} detalle={c.tipo_documento_descripcion} /> },
+    { name: 'Ingresó a', selector: (c) => c.almacen_nombre ?? '', sortable: true, grow: 1.3, cell: (c) => (c.almacen_nombre ? <div className="min-w-0"><p className="break-words">{c.almacen_nombre}</p>{c.sucursal_nombre && <p className="break-words text-sm text-slate-600">{c.sucursal_nombre}</p>}</div> : <span className="text-slate-600">Sin almacén</span>) },
+    { name: 'Total', selector: (c) => Number(c.valor_compra), sortable: true, right: true, width: '150px', cell: (c) => <span className="whitespace-nowrap font-semibold tabular-nums text-slate-950">{formatoSoles(c.valor_compra)}</span> },
+    { name: '', width: '156px', right: true, cell: acciones },
   ];
 
-  // Subheader con el input de búsqueda, alineado a la izquierda
-  const SubHeaderComponent = (
-    <div className="w-full flex items-center justify-start gap-2">
-      <div className="relative">
-        <Search className="absolute left-2 top-2 text-gray-400" size={18} />
-        <input
-          type="text"
-          className="border rounded pl-8 pr-2 py-1"
-          placeholder="Buscar por fecha, RUC, proveedor, serie..."
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-        />
-      </div>
-    </div>
-  );
-
   return (
-    <MainLayout>
-      <div className="container mx-auto p-6 bg-white shadow-lg rounded-lg">
-        {/* Encabezado principal */}
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-3xl font-bold text-gray-800">Gestión de Compras</h1>
-          <IconButton
-            icon={Plus}
-            label="Crear Compra"
-            variant="primary"
-            size="md"
-            onClick={() => setIsCreateOpen(true)}
-          />
-        </div>
+    <Pagina titulo="Compras" descripcion="Los comprobantes de tus proveedores. Cada compra suma al stock del almacén que elijas."
+      acciones={<Boton variante="primario" icono={Plus} onClick={crear}>Registrar compra</Boton>}>
+      <AvisoError onReintentar={recargar}>{error}</AvisoError>
 
-        <DataTable
-          columns={columns}
-          data={filteredFacturaciones}      
-          customStyles={customStyles}
-          pagination
-          progressPending={loading}
-          progressComponent={<div className="text-center p-4">Cargando compras...</div>}
-          noDataComponent={<div className="text-center p-4">No hay compras registradas.</div>}
-          highlightOnHover
-          pointerOnHover
+      {ultima && (
+        <Cifras cifras={[
+          { nombre: `Comprado en ${este.nombre}`, valor: formatoSoles(este.total), nota: notaMes(este) },
+          { nombre: `En ${anterior.nombre}`, valor: formatoSoles(anterior.total), nota: notaMes(anterior) },
+          { nombre: 'Última compra', valor: fechaCorta(ultima.fecha), nota: `${ultima.nombre_proveedor}, ${formatoSoles(ultima.valor_compra)}` },
+        ]} />
+      )}
 
-          subHeader
-          subHeaderComponent={SubHeaderComponent}
-        />
+      <ListaConTabla
+        filtros={(
+          <>
+            <Buscador valor={busqueda} onCambio={setBusqueda} placeholder="Proveedor, RUC, serie o fecha" />
+            <Selector valor={mes} onCambio={setMes} aria-label="Filtrar por mes" className="flex-1 sm:flex-none">
+              <option value="">Todas las fechas</option>
+              {[este, anterior].map((m) => <option key={m.clave} value={m.clave}>{m.nombre[0].toUpperCase() + m.nombre.slice(1)}</option>)}
+            </Selector>
+            {tipos.length > 1 && (
+              <Selector valor={tipo} onCambio={setTipo} aria-label="Filtrar por tipo de comprobante" className="flex-1 sm:flex-none">
+                <option value="">Todos los tipos</option>
+                {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
+              </Selector>
+            )}
+          </>
+        )}
+        resumen={!cargando && filtradas.length > 0 && <>{plural(filtradas.length, 'compra', 'compras')}{filtrando && !conNotas && <>, <strong className="font-semibold text-slate-950">{formatoSoles(redondear(filtradas.reduce((a, c) => a + Number(c.valor_compra || 0), 0)))}</strong></>}</>}>
+        <Lista columnas={columnas} datos={filtradas} cargando={cargando} buscando={filtrando} onRowClicked={ver} pointerOnHover
+          vacio={<Vacio icono={ReceiptText} titulo="Aún no registras compras" detalle="Anota la factura o boleta de tu proveedor: guarda lo que te costó y suma el stock."><Boton variante="primario" icono={Plus} onClick={crear}>Registrar la primera</Boton></Vacio>}
+          tarjeta={(c) => (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <DosLineas titulo={c.nombre_proveedor} detalle={`${comprobante(c)}, ${c.tipo_documento_descripcion ?? 'comprobante'}`} />
+                <p className="shrink-0 text-right"><span className="block whitespace-nowrap font-semibold tabular-nums text-slate-950">{formatoSoles(c.valor_compra)}</span><span className="text-sm tabular-nums text-slate-600">{fechaCorta(c.fecha)}</span></p>
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-3"><p className="min-w-0 break-words text-sm text-slate-600">{c.almacen_nombre ? `Ingresó a ${c.almacen_nombre}` : 'Sin almacén'}</p><div className="shrink-0">{acciones(c)}</div></div>
+            </>
+          )} />
+      </ListaConTabla>
 
-        {/* Modal Crear */}
-        <CreateModal
-          isOpen={isCreateOpen}
-          onClose={() => setIsCreateOpen(false)}
-          onCreated={() => {
-            loadFacturaciones();
-            setIsCreateOpen(false);
-          }}
-        />
-
-        {/* Modal Editar */}
-        <EditModal
-          isOpen={isEditOpen}
-          onClose={() => setIsEditOpen(false)}
-          compra={compraEditar}
-          editarCompraFn={editarCompra}
-        />
-
-        {/* Modal Ver */}
-        <ViewModal
-          isOpen={isViewOpen}
-          onClose={() => setIsViewOpen(false)}
-          compra={compraView}
-        />
-      </div>
-    </MainLayout>
+      <CompraForm abierto={formulario.abierto} compra={formulario.compra} onCerrar={() => setFormulario((f) => ({ ...f, abierto: false }))}
+        onGuardada={() => { setFormulario((f) => ({ ...f, abierto: false })); recargar(); }} />
+      <CompraDetalle abierto={vista.abierto} compra={vista.compra} onCerrar={() => setVista((v) => ({ ...v, abierto: false }))} onEditar={() => editar(vista.compra)} />
+    </Pagina>
   );
 }

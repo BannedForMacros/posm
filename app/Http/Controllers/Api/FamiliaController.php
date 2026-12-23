@@ -141,7 +141,7 @@ class FamiliaController extends Controller
 
         if ($articulos > 0) {
             return response()->json([
-                'message' => "No se puede eliminar: {$articulos} artículo(s) activo(s) la usan. Cámbialos de familia primero.",
+                'message' => "No se puede eliminar: ".($articulos === 1 ? 'un artículo activo la usa. Cámbialo' : "{$articulos} artículos activos la usan. Cámbialos")." de familia primero.",
             ], 422);
         }
 
@@ -152,7 +152,7 @@ class FamiliaController extends Controller
                 ->count();
             if ($subfamilias > 0) {
                 return response()->json([
-                    'message' => "No se puede eliminar: tiene {$subfamilias} subfamilia(s) activa(s). Elimínalas primero.",
+                    'message' => "No se puede eliminar: tiene ".($subfamilias === 1 ? 'una subfamilia activa. Elimínala' : "{$subfamilias} subfamilias activas. Elimínalas")." primero.",
                 ], 422);
             }
         }

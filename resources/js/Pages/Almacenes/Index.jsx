@@ -1,158 +1,54 @@
-import React, { useState, useMemo, useRef, memo } from 'react';
-import MainLayout from '@/Layouts/MainLayout';
-import DataTable from 'react-data-table-component';
-import IconButton from '@/Components/ui/IconButton';
-import { Input } from '@/Components/ui/Input';
-import { Plus, Edit, Trash2, Search } from 'lucide-react';
-import { useAlmacenes } from './hooks/useAlmacenes';
-import { CreateModal } from './components/CreateModal';
-import { EditModal } from './components/EditModal';
-import { customStyles } from './styles/tableStyles';
-
-// Componente SearchComponent memoizado
-const SearchComponent = memo(({ filterText, setFilterText, inputRef }) => {
-  return (
-    <div className="mb-4">
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-        <Input
-          ref={inputRef}
-          type="text"
-          placeholder="Buscar almacenes..."
-          value={filterText}
-          onChange={(e) => setFilterText(e.target.value)}
-          className="pl-10 w-full"
-        />
-        <button
-          onMouseDown={(e) => {
-            e.preventDefault();
-            setFilterText('');
-            inputRef.current?.focus();
-          }}
-          className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-          style={{ visibility: filterText ? 'visible' : 'hidden' }}
-        >
-          ×
-        </button>
-      </div>
-    </div>
-  );
-});
+// Almacenes de la empresa activa: dónde se guarda y se cuenta el stock.
+import React, { useMemo, useState } from 'react';
+import { Pencil, Plus, Trash2, Warehouse } from 'lucide-react';
+import { Acciones, AvisoError, Boton, BotonIcono, Buscador, ListaConTabla, Pagina, Vacio, confirmar, toast } from '@/Components/kit';
+import { pedir } from '@/Pages/Caja/utils/caja';
+import { contienePalabras } from '@/Pages/Caja/utils/tabla';
+import { DosLineas, Lista, fechaCorta, plural } from '@/Pages/Compras/components/Lista';
+import { useLista } from '@/Pages/Compras/hooks/useCompras';
+import AlmacenModal from './components/AlmacenModal';
 
 const AlmacenesIndex = () => {
-  const {
-    almacenes,
-    loading,
-    isCrearModalOpen,
-    setIsCrearModalOpen,
-    isEditarModalOpen,
-    setIsEditarModalOpen,
-    almacenEditar,
-    setAlmacenEditar,
-    crearAlmacen,
-    actualizarAlmacen,
-    eliminarAlmacen,
-  } = useAlmacenes();
+  const { datos: almacenes, cargando, error, recargar } = useLista('/api/almacenes');
+  const [busqueda, setBusqueda] = useState('');
+  const [formulario, setFormulario] = useState({ abierto: false, almacen: null });
+  const cerrar = () => setFormulario((f) => ({ ...f, abierto: false }));
+  const crear = () => setFormulario({ abierto: true, almacen: null });
 
-  const [filterText, setFilterText] = useState('');
-  const inputRef = useRef(null);
+  const filtrados = useMemo(() => almacenes.filter((a) => contienePalabras(`${a.nombre} ${a.ubicacion}`, busqueda)), [almacenes, busqueda]);
 
-  const filteredData = useMemo(() => {
-    if (!filterText) return almacenes;
-    
-    return almacenes.filter(almacen => {
-      const searchText = filterText.toLowerCase();
-      return (
-        almacen.nombre.toLowerCase().includes(searchText) ||
-        almacen.ubicacion.toLowerCase().includes(searchText)
-      );
-    });
-  }, [almacenes, filterText]);
+  const eliminar = async (a) => {
+    if (!(await confirmar({ titulo: `¿Eliminar el almacén ${a.nombre}?`, texto: 'Ya no podrás elegirlo al registrar compras ni movimientos.', confirmar: 'Eliminar almacén' }))) return;
+    const r = await pedir(`/api/almacenes/${a.id}`, { metodo: 'DELETE' });
+    if (!r.ok) { toast(r.mensaje, 'error'); return; }
+    toast('Almacén eliminado');
+    recargar();
+  };
 
-  const columns = [
-    {
-      name: 'Nombre',
-      selector: row => row.nombre,
-      sortable: true
-    },
-    {
-      name: 'Ubicación',
-      selector: row => row.ubicacion,
-      sortable: true
-    },
-    {
-      name: 'Acciones',
-      cell: row => (
-        <div className="flex gap-2">
-          <IconButton
-            icon={Edit}
-            label="Editar"
-            variant="warning"
-            size="sm"
-            onClick={() => {
-              setAlmacenEditar(row);
-              setIsEditarModalOpen(true);
-            }}
-          />
-          <IconButton
-            icon={Trash2}
-            label="Eliminar"
-            variant="danger"
-            size="sm"
-            onClick={() => eliminarAlmacen(row.id)}
-          />
-        </div>
-      ),
-      width: '200px'
-    }
+  const acciones = (a) => (
+    <Acciones>
+      <BotonIcono icono={Pencil} etiqueta={`Editar ${a.nombre}`} onClick={() => setFormulario({ abierto: true, almacen: a })} />
+      <BotonIcono icono={Trash2} tono="peligro" etiqueta={`Eliminar ${a.nombre}`} onClick={() => eliminar(a)} />
+    </Acciones>
+  );
+  const columnas = [
+    { name: 'Almacén', selector: (a) => a.nombre, sortable: true, grow: 1.6, cell: (a) => <span className="break-words font-semibold text-slate-950">{a.nombre}</span> },
+    { name: 'Ubicación', selector: (a) => a.ubicacion, sortable: true, grow: 2.4, cell: (a) => <span className="break-words">{a.ubicacion}</span> },
+    { name: 'Creado', selector: (a) => a.created_at ?? '', sortable: true, width: '140px', cell: (a) => <span className="tabular-nums text-slate-600">{fechaCorta(a.created_at)}</span> },
+    { name: '', width: '116px', right: true, cell: acciones },
   ];
 
   return (
-    <MainLayout>
-      <div className="container mx-auto p-6 bg-white shadow-lg rounded-lg">
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-3xl font-bold text-gray-800">Almacenes</h1>
-          <IconButton
-            icon={Plus}
-            label="Crear Almacén"
-            variant="primary"
-            size="md"
-            onClick={() => setIsCrearModalOpen(true)}
-          />
-        </div>
-
-        <SearchComponent 
-          filterText={filterText}
-          setFilterText={setFilterText}
-          inputRef={inputRef}
-        />
-
-        <DataTable
-          columns={columns}
-          data={filteredData}
-          customStyles={customStyles}
-          pagination
-          progressPending={loading}
-          progressComponent={<div className="text-center p-4">Cargando almacenes...</div>}
-          noDataComponent={<div className="text-center p-4">No hay almacenes registrados.</div>}
-          highlightOnHover
-          pointerOnHover
-        />
-
-        <CreateModal
-          isOpen={isCrearModalOpen}
-          onClose={() => setIsCrearModalOpen(false)}
-          onSubmit={crearAlmacen}
-        />
-
-        <EditModal
-          isOpen={isEditarModalOpen}
-          onClose={() => setIsEditarModalOpen(false)}
-          almacen={almacenEditar}
-          onSubmit={actualizarAlmacen}
-        />
-      </div>
-    </MainLayout>
+    <Pagina titulo="Almacenes" descripcion="Dónde guardas la mercadería. Cada uno lleva su propio stock."
+      acciones={<Boton variante="primario" icono={Plus} onClick={crear}>Nuevo almacén</Boton>}>
+      <AvisoError onReintentar={recargar}>{error}</AvisoError>
+      <ListaConTabla filtros={<Buscador valor={busqueda} onCambio={setBusqueda} placeholder="Nombre o ubicación" />} resumen={!cargando && filtrados.length > 0 && plural(filtrados.length, 'almacén', 'almacenes')}>
+        <Lista corte="md" columnas={columnas} datos={filtrados} cargando={cargando} buscando={Boolean(busqueda.trim())}
+          vacio={<Vacio icono={Warehouse} titulo="Aún no tienes almacenes" detalle="Crea el primero para registrar compras y llevar el stock."><Boton variante="primario" icono={Plus} onClick={crear}>Crear el primero</Boton></Vacio>}
+          tarjeta={(a) => <div className="flex items-center gap-3"><DosLineas titulo={a.nombre} detalle={a.ubicacion} className="flex-1" /><div className="shrink-0">{acciones(a)}</div></div>} />
+      </ListaConTabla>
+      <AlmacenModal abierto={formulario.abierto} almacen={formulario.almacen} onCerrar={cerrar} onGuardado={() => { cerrar(); recargar(); }} />
+    </Pagina>
   );
 };
 

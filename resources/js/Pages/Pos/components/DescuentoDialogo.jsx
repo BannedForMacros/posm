@@ -50,7 +50,7 @@ const DescuentoDialogo = ({ descuento, calcular, tope, onGuardar, onCerrar }) =>
           )}
           <div className="text-right">
             <dt className="text-[15px] text-slate-600">Total</dt>
-            <dd className="text-2xl font-extrabold text-slate-950">{formatoSoles(calculo.total)}</dd>
+            <dd className="font-precio text-3xl font-extrabold text-slate-950">{formatoSoles(calculo.total)}</dd>
           </div>
         </dl>
         {error ? <p role="alert" className="text-[15px] font-medium text-red-700">{error}</p>

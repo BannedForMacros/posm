@@ -2,9 +2,8 @@
 import React, { useRef, useState } from 'react';
 import { ArrowLeft, Minus, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { AvisoError, Boton, TextoError } from '@/Pages/Caja/components/comunes';
+import { AvisoError, Boton, TextoError, foco } from '@/Components/kit';
 import { pedir, redondear } from '@/Pages/Caja/utils/caja';
-import { foco } from '@/Pages/Pos/components/Dialogo';
 import { nuevaClave } from '@/Pages/Pos/utils/pos';
 import { formatoCantidad, formatoSoles, limpiarCantidad } from '../utils/venta';
 import { datosVenta, montoLinea, porDevolver } from '../utils/ventas';
@@ -13,7 +12,7 @@ import { AbrirCaja, Pie } from './Piezas';
 
 const MOTIVOS = ['Producto fallado', 'No era lo que quería', 'Talla o medida equivocada', 'Se cobró de más'];
 
-const claseStep = cn('flex h-11 w-11 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-800 transition-colors duration-150 hover:bg-slate-50 disabled:opacity-40', foco);
+const claseStep = cn('flex h-11 w-11 items-center justify-center rounded-control border border-slate-300 bg-white text-slate-800 transition-colors duration-150 hover:bg-slate-50 disabled:opacity-40', foco);
 
 const Linea = ({ linea, texto, error, onCambio }) => {
   const queda = porDevolver(linea);
@@ -25,7 +24,7 @@ const Linea = ({ linea, texto, error, onCambio }) => {
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
           <label htmlFor={id} className="block break-words text-base font-medium text-slate-950">{linea.nombre}</label>
-          <p className="text-[15px] text-slate-600">
+          <p className="text-sm text-slate-600">
             {queda > 0 ? `Puedes devolver ${formatoCantidad(queda)}` : 'Ya se devolvió'}{linea.devuelto > 0 && queda > 0 && ` (ya se devolvió ${formatoCantidad(linea.devuelto)})`}
           </p>
         </div>
@@ -106,16 +105,16 @@ const DevolverVenta = ({ venta, estado, autorizar, onVolver, onHecho, onCambioAf
 
   return (
     <form onSubmit={enviar} noValidate>
-      <div className="space-y-5 p-4 sm:p-5">
+      <div className="space-y-5 p-5">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-semibold text-slate-950">¿Qué devuelve el cliente?</h3>
-            <Boton variante="suave" className="px-3 text-marca-700 hover:text-marca-800" onClick={() => {
+            <Boton tamano="sm" onClick={() => {
               setCantidades(Object.fromEntries(lineas.map((l) => [l.item, porDevolver(l) > 0 ? String(porDevolver(l)) : ''])));
               setErrores({});
             }}>Devolver todo</Boton>
           </div>
-          <ul className="divide-y divide-slate-200 border-y border-slate-200">
+          <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-200">
             {lineas.map((l) => (
               <Linea key={l.item} linea={l} texto={cantidades[l.item] ?? ''} error={errores[l.item]}
                 onCambio={(v) => { setCantidades((c) => ({ ...c, [l.item]: v })); quitarError(l.item); quitarError('items'); }} />
@@ -124,28 +123,28 @@ const DevolverVenta = ({ venta, estado, autorizar, onVolver, onHecho, onCambioAf
           <TextoError>{errores.items}</TextoError>
         </div>
 
-        <dl className="space-y-1.5 text-base">
+        <dl className="space-y-1.5 rounded-tarjeta bg-slate-50 px-4 py-3.5 text-base">
           {deDeuda > 0 && <div className="flex justify-between gap-3 text-slate-700"><dt>Se descuenta de su deuda</dt><dd className="tabular-nums">{formatoSoles(deDeuda)}</dd></div>}
           <div className="flex items-baseline justify-between gap-3 font-semibold text-slate-950">
             <dt>{deDeuda > 0 ? 'Dinero que devuelves' : 'Total a devolver'}</dt>
-            <dd className="text-2xl font-bold tabular-nums">{formatoSoles(reembolso)}</dd>
+            <dd className="font-precio text-4xl font-bold leading-none tabular-nums">{formatoSoles(reembolso)}</dd>
           </div>
         </dl>
 
         {reembolso > 0 && (
           <fieldset>
-            <legend className="text-[15px] font-medium text-slate-800">¿Cómo devuelves el dinero?</legend>
+            <legend className="text-sm font-medium text-slate-800">¿Cómo devuelves el dinero?</legend>
             <div className="mt-2 flex flex-wrap gap-2">
               {estado.formas_pago.map((f) => (
-                <label key={f.id} className={cn('inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border px-4 text-[15px] transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-marca-600 has-[:focus-visible]:ring-offset-2',
-                  forma === f.id ? 'border-marca-600 bg-marca-50 font-semibold text-marca-900' : 'border-slate-300 text-slate-700 hover:bg-slate-50')}>
+                <label key={f.id} className={cn('inline-flex min-h-[44px] cursor-pointer items-center rounded-control border px-4 text-[15px] transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-marca-600 has-[:focus-visible]:ring-offset-2',
+                  forma === f.id ? 'border-marca-600 bg-marca-50 font-semibold text-marca-900 ring-1 ring-inset ring-marca-600' : 'border-slate-300 text-slate-700 hover:bg-slate-50')}>
                   <input type="radio" name="forma" className="sr-only" checked={forma === f.id} onChange={() => { setForma(f.id); quitarError('forma'); }} />
                   {f.descripcion}
                 </label>
               ))}
             </div>
             <TextoError>{errores.forma}</TextoError>
-            {elegida && <p className="mt-2 text-[15px] text-slate-600">{elegida.efectivo ? 'Se anota como retiro en tu caja.' : `Haz tú la devolución por ${elegida.descripcion}: el sistema no mueve ese dinero.`}</p>}
+            {elegida && <p className="mt-2 text-sm text-slate-600">{elegida.efectivo ? 'Se anota como retiro en tu caja.' : `Haz tú la devolución por ${elegida.descripcion}: el sistema no mueve ese dinero.`}</p>}
           </fieldset>
         )}
         {sinCaja && <AbrirCaja>Para devolver dinero necesitas tu caja abierta.</AbrirCaja>}
@@ -155,7 +154,7 @@ const DevolverVenta = ({ venta, estado, autorizar, onVolver, onHecho, onCambioAf
       </div>
       <Pie>
         <Boton icono={ArrowLeft} className="grow sm:grow-0" onClick={onVolver} disabled={enviando}>Volver</Boton>
-        <Boton type="submit" variante="primario" className="grow sm:grow-0" disabled={enviando || sinCaja}>{enviando ? 'Registrando…' : `Registrar devolución${total > 0 ? ` de ${formatoSoles(total)}` : ''}`}</Boton>
+        <Boton type="submit" variante="primario" className="grow sm:grow-0" cargando={enviando} disabled={sinCaja}>{enviando ? 'Registrando…' : `Registrar devolución${total > 0 ? ` de ${formatoSoles(total)}` : ''}`}</Boton>
       </Pie>
     </form>
   );

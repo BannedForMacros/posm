@@ -1,199 +1,80 @@
 // Sucursales (establecimientos) de la empresa activa.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { usePage } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import DataTable from 'react-data-table-component';
-import Swal from 'sweetalert2';
-import IconButton from '@/Components/ui/IconButton';
-import { AlertTriangle, Building2, Edit, Plus, Search, Trash2 } from 'lucide-react';
-import { customStyles } from '@/Pages/ArticuloManage/styles/tableStyles';
-import { toast } from '@/Pages/ArticuloManage/hooks/useArticulos';
+import { Pencil, Plus, Store, Trash2 } from 'lucide-react';
+import { Acciones, Aviso, AvisoError, Boton, BotonIcono, Buscador, Insignia, ListaConTabla, Pagina, Vacio, confirmar, toast } from '@/Components/kit';
+import { pedir } from '@/Pages/Caja/utils/caja';
+import { contienePalabras } from '@/Pages/Caja/utils/tabla';
+import { DosLineas, Lista, plural } from '@/Pages/Compras/components/Lista';
+import { useLista } from '@/Pages/Compras/hooks/useCompras';
 import SucursalModal from './components/SucursalModal';
 
-/** Le faltan datos para la facturación electrónica. */
-const incompleta = (s) => !s.cod_establecimiento || !s.ubigeo || !s.distrito;
+/** Lo que le falta para la facturación electrónica; null si está completa. */
+const falta = (s) => (!s.cod_establecimiento ? 'Falta el código' : !s.ubigeo || !s.distrito ? 'Falta el distrito' : null);
+const loQueFalta = (s) => [!s.cod_establecimiento && 'el código de SUNAT', (!s.ubigeo || !s.distrito) && 'el distrito'].filter(Boolean).join(' y ');
+const lugar = (s) => [s.distrito, s.provincia, s.departamento].filter(Boolean).join(', ');
+
+const Estado = ({ sucursal: s }) => (falta(s) ? <Insignia tono="alerta">{falta(s)}</Insignia> : <Insignia tono="bien">Completa</Insignia>);
+const codigo = (s) => (s.cod_establecimiento ? `Código ${s.cod_establecimiento}${s.cod_establecimiento === '0000' ? ', domicilio fiscal' : ''}` : 'Sin código de establecimiento');
 
 const SucursalesIndex = () => {
   const { ubigeo } = usePage().props;
-  const [sucursales, setSucursales] = useState([]);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState('');
+  const { datos: sucursales, cargando, error, recargar } = useLista('/api/sucursales');
   const [busqueda, setBusqueda] = useState('');
   const [formulario, setFormulario] = useState({ abierto: false, sucursal: null });
+  const cerrar = () => setFormulario((f) => ({ ...f, abierto: false }));
+  const crear = () => setFormulario({ abierto: true, sucursal: null });
+  const editar = (s) => setFormulario({ abierto: true, sucursal: s });
 
-  const cargar = async () => {
-    setCargando(true);
-    setError('');
-    try {
-      const r = await fetch('/api/sucursales', { headers: { Accept: 'application/json' } });
-      if (!r.ok) throw new Error();
-      const data = await r.json();
-      setSucursales(Array.isArray(data) ? data : []);
-    } catch {
-      setError('No se pudieron cargar las sucursales.');
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  useEffect(() => {
-    cargar();
-  }, []);
-
-  const filtradas = useMemo(() => {
-    const f = busqueda.trim().toLowerCase();
-    if (!f) return sucursales;
-    return sucursales.filter((s) =>
-      [s.nombre, s.direccion, s.cod_establecimiento, s.ubigeo, s.distrito, s.provincia, s.departamento]
-        .some((v) => String(v ?? '').toLowerCase().includes(f)));
-  }, [sucursales, busqueda]);
-
-  const pendientes = sucursales.filter(incompleta).length;
-
-  const alGuardar = async (mensaje) => {
-    setFormulario({ abierto: false, sucursal: null });
-    await cargar();
-    toast(mensaje || 'Guardado');
-  };
+  const filtradas = useMemo(() => sucursales.filter((s) => contienePalabras([s.nombre, s.direccion, s.cod_establecimiento, s.ubigeo, lugar(s)].join(' '), busqueda)), [sucursales, busqueda]);
+  const pendientes = sucursales.filter(falta);
 
   const eliminar = async (s) => {
-    const ok = await Swal.fire({
-      title: `¿Eliminar “${s.nombre}”?`,
-      text: 'La sucursal dejará de aparecer en el sistema.',
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonText: 'Sí, eliminar',
-      cancelButtonText: 'Cancelar',
-      confirmButtonColor: '#dc2626',
-    });
-    if (!ok.isConfirmed) return;
-    try {
-      const r = await fetch(`/api/sucursales/${s.id}`, { method: 'DELETE', headers: { Accept: 'application/json' } });
-      const data = await r.json().catch(() => ({}));
-      if (r.ok) alGuardar(data.message);
-      else Swal.fire('No se pudo eliminar', data.message || `Error ${r.status}`, 'error');
-    } catch {
-      Swal.fire('Error', 'No se pudo conectar con el servidor.', 'error');
-    }
+    if (!(await confirmar({ titulo: `¿Eliminar la sucursal ${s.nombre}?`, texto: 'Dejará de aparecer en el sistema.', confirmar: 'Eliminar sucursal' }))) return;
+    const r = await pedir(`/api/sucursales/${s.id}`, { metodo: 'DELETE' });
+    if (!r.ok) { toast(r.mensaje, 'error'); return; }
+    toast(r.data.message || 'Sucursal eliminada');
+    recargar();
   };
 
-  const columns = [
-    {
-      name: 'Cód.',
-      selector: (r) => r.cod_establecimiento ?? '',
-      sortable: true,
-      width: '90px',
-      cell: (r) => (r.cod_establecimiento
-        ? <span className="font-mono tabular-nums">{r.cod_establecimiento}</span>
-        : <span className="text-xs text-amber-600">Falta</span>),
-    },
-    {
-      name: 'Sucursal',
-      selector: (r) => r.nombre,
-      sortable: true,
-      grow: 1.5,
-      cell: (r) => (
-        <div className="flex items-center gap-2">
-          <span className="font-medium text-gray-900">{r.nombre}</span>
-          {incompleta(r) && (
-            <span title="Faltan datos para la facturación electrónica"><AlertTriangle className="h-4 w-4 text-amber-500" /></span>
-          )}
-        </div>
-      ),
-    },
-    { name: 'Dirección', selector: (r) => r.direccion ?? '', sortable: true, grow: 2.5, wrap: true },
-    {
-      name: 'Ubicación',
-      selector: (r) => r.distrito ?? '',
-      sortable: true,
-      grow: 2,
-      cell: (r) => (r.ubigeo ? (
-        <div className="py-1 text-sm leading-tight">
-          <div className="text-gray-900">{[r.distrito, r.provincia, r.departamento].filter(Boolean).join(' · ')}</div>
-          <div className="font-mono text-xs text-gray-500">{r.ubigeo}</div>
-        </div>
-      ) : <span className="text-xs text-amber-600">Sin ubigeo</span>),
-    },
-    {
-      name: 'Acciones',
-      width: '120px',
-      cell: (r) => (
-        <div className="flex gap-2">
-          <IconButton icon={Edit} label="Editar" variant="warning" size="sm" onClick={() => setFormulario({ abierto: true, sucursal: r })} />
-          <IconButton icon={Trash2} label="Eliminar" variant="danger" size="sm" onClick={() => eliminar(r)} />
-        </div>
-      ),
-    },
+  const acciones = (s) => (
+    <Acciones>
+      <BotonIcono icono={Pencil} etiqueta={`Editar ${s.nombre}`} onClick={() => editar(s)} />
+      <BotonIcono icono={Trash2} tono="peligro" etiqueta={`Eliminar ${s.nombre}`} onClick={() => eliminar(s)} />
+    </Acciones>
+  );
+  const columnas = [
+    { name: 'Sucursal', selector: (s) => s.nombre, sortable: true, grow: 1.8, cell: (s) => <DosLineas titulo={s.nombre} detalle={codigo(s)} /> },
+    { name: 'Dirección', selector: (s) => s.direccion ?? '', sortable: true, grow: 2.4, cell: (s) => <div className="min-w-0"><p className="break-words">{s.direccion || 'Sin dirección'}</p>{lugar(s) && <p className="break-words text-sm text-slate-600">{lugar(s)}</p>}</div> },
+    { name: 'Datos para SUNAT', selector: (s) => falta(s) ?? '', sortable: true, width: '190px', cell: (s) => <Estado sucursal={s} /> },
+    { name: '', width: '116px', right: true, cell: acciones },
   ];
 
   return (
-    <MainLayout>
-      <div className="w-full rounded-xl bg-white p-6 shadow-sm">
-        <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-800">Sucursales</h1>
-            <p className="text-sm text-gray-500 tabular-nums">{cargando ? 'Cargando…' : `${sucursales.length} sucursal(es) activas`}</p>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <input
-                type="search"
-                className="h-10 w-full rounded-lg border border-gray-300 pl-9 pr-3 text-sm focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/40 sm:w-72"
-                placeholder="Buscar por nombre, dirección o ubigeo"
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-              />
-            </div>
-            <IconButton icon={Plus} label="Nueva sucursal" variant="primary" size="md" onClick={() => setFormulario({ abierto: true, sucursal: null })} />
-          </div>
-        </div>
-
-        {!cargando && pendientes > 0 && (
-          <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>
-              {pendientes === 1 ? '1 sucursal no tiene' : `${pendientes} sucursales no tienen`} código de establecimiento o ubigeo.
-              Complétalos con <strong>Editar</strong>: la facturación electrónica los necesita.
-            </span>
-          </div>
-        )}
-
-        {error && (
-          <div className="mb-4 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            <span>{error}</span>
-            <button type="button" className="font-semibold underline" onClick={cargar}>Reintentar</button>
-          </div>
-        )}
-
-        <DataTable
-          columns={columns}
-          data={filtradas}
-          customStyles={customStyles}
-          progressPending={cargando}
-          progressComponent={
-            <div className="w-full space-y-2 p-4">
-              {Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-12 animate-pulse rounded bg-gray-100" />)}
-            </div>
-          }
-          noDataComponent={
-            <div className="flex flex-col items-center gap-3 py-12 text-center text-gray-500">
-              <Building2 className="h-10 w-10 text-gray-300" />
-              {busqueda ? `Ninguna sucursal coincide con “${busqueda}”.` : 'Aún no hay sucursales.'}
-            </div>
-          }
-          highlightOnHover
-        />
-
-        <SucursalModal
-          isOpen={formulario.abierto}
-          sucursal={formulario.sucursal}
-          ubigeo={ubigeo}
-          onClose={() => setFormulario({ abierto: false, sucursal: null })}
-          onGuardado={alGuardar}
-        />
-      </div>
-    </MainLayout>
+    <Pagina titulo="Sucursales" descripcion="Tus locales, con la dirección que sale impresa en los comprobantes."
+      acciones={<Boton variante="primario" icono={Plus} onClick={crear}>Nueva sucursal</Boton>}>
+      <AvisoError onReintentar={recargar}>{error}</AvisoError>
+      {pendientes.length > 0 && (
+        <Aviso tono="alerta" acciones={pendientes.length === 1 && <Boton tamano="sm" className="hidden sm:inline-flex" onClick={() => editar(pendientes[0])}>Completar datos</Boton>}>
+          {pendientes.length === 1
+            ? <>A la sucursal <strong className="font-semibold">{pendientes[0].nombre}</strong> le {pendientes[0].cod_establecimiento || (pendientes[0].ubigeo && pendientes[0].distrito) ? 'falta' : 'faltan'} {loQueFalta(pendientes[0])}. La facturación electrónica lo pide.</>
+            : `A ${pendientes.length} sucursales les faltan datos que pide la facturación electrónica: el código de SUNAT o el distrito.`}
+        </Aviso>
+      )}
+      <ListaConTabla filtros={<Buscador valor={busqueda} onCambio={setBusqueda} placeholder="Nombre, dirección o distrito" />} resumen={!cargando && filtradas.length > 0 && plural(filtradas.length, 'sucursal', 'sucursales')}>
+        <Lista columnas={columnas} datos={filtradas} cargando={cargando} buscando={Boolean(busqueda.trim())}
+          vacio={<Vacio icono={Store} titulo="Aún no tienes sucursales" detalle="Crea tu primer local para poder agregarle almacenes y cajas."><Boton variante="primario" icono={Plus} onClick={crear}>Crear la primera</Boton></Vacio>}
+          tarjeta={(s) => (
+            <>
+              <div className="flex items-start gap-3"><DosLineas titulo={s.nombre} detalle={codigo(s)} className="flex-1" /><div className="shrink-0">{acciones(s)}</div></div>
+              <p className="mt-2 break-words">{s.direccion || 'Sin dirección'}{lugar(s) && <span className="block text-sm text-slate-600">{lugar(s)}</span>}</p>
+              <div className="mt-2"><Estado sucursal={s} /></div>
+            </>
+          )} />
+      </ListaConTabla>
+      <SucursalModal isOpen={formulario.abierto} sucursal={formulario.sucursal} ubigeo={ubigeo} onClose={cerrar}
+        onGuardado={(mensaje) => { cerrar(); toast(mensaje || 'Sucursal guardada'); recargar(); }} />
+    </Pagina>
   );
 };
 

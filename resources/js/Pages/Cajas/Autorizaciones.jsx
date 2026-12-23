@@ -1,12 +1,12 @@
 // Historial de lo que se autorizó en la caja: quién lo pidió, quién lo aprobó, qué y cuándo.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, ChevronDown, Search } from 'lucide-react';
-import MainLayout from '@/Layouts/MainLayout';
-import { AvisoError, Boton, Entrada, claseBoton, claseInput } from '@/Pages/Caja/components/comunes';
+import { ChevronDown, SearchX, ShieldCheck } from 'lucide-react';
+import { AvisoError, Boton, Buscador, Esqueleto, ListaConTabla, Pagina, Selector, Vacio } from '@/Components/kit';
 import { fechaHora, pedir } from '@/Pages/Caja/utils/caja';
+import IconoTipo from './components/IconoTipo';
+import { TIPOS } from './utils/autorizaciones';
 
-const TIPOS = { descuento: 'Descuentos', precio: 'Cambios de precio', credito: 'Ventas al crédito', anulacion: 'Anulaciones', devolucion: 'Devoluciones', cotizacion: 'Cotizaciones largas', pin_fallido: 'PIN incorrectos' };
+const Fuerte = ({ children }) => <strong className="font-semibold text-slate-950">{children}</strong>;
 
 const Autorizaciones = () => {
   const [busqueda, setBusqueda] = useState('');
@@ -38,62 +38,56 @@ const Autorizaciones = () => {
     setError(r.ok ? '' : r.mensaje);
     if (r.ok) setDatos((d) => ({ ...r.data, autorizaciones: [...d.autorizaciones, ...r.data.autorizaciones.filter((a) => !d.autorizaciones.some((x) => x.id === a.id))] }));
   };
+  const filtrando = Boolean(busqueda || tipo);
+  const columnas = 'lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)_12rem] lg:gap-x-6';
 
   return (
-    <MainLayout>
-      <Head title="Autorizaciones" />
-      <div className="w-full space-y-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-950">Autorizaciones</h1>
-            <p className="mt-0.5 max-w-[70ch] text-base text-slate-600">Lo que la caja no podía hacer sola y alguien aprobó.</p>
-          </div>
-          <Link href="/cajas" className={claseBoton('borde')}><ArrowLeft className="h-[18px] w-[18px]" aria-hidden="true" /> Volver a Cajas</Link>
-        </div>
+    <Pagina titulo="Autorizaciones" descripcion="Lo que la caja no podía hacer sola y alguien aprobó." volver={{ href: '/cajas', nombre: 'Cajas' }}>
+      <AvisoError onReintentar={() => setIntento((n) => n + 1)}>{error}</AvisoError>
 
-        <AvisoError onReintentar={() => setIntento((n) => n + 1)}>{error}</AvisoError>
-
-        <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row">
-            <div className="relative sm:w-96">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-500" aria-hidden="true" />
-              <input type="search" value={busqueda} aria-label="Buscar autorización" placeholder="Persona, venta o detalle" className={claseInput(false, 'mt-0 pl-10')} onChange={(e) => setBusqueda(e.target.value)} />
-            </div>
-            <select value={tipo} aria-label="Filtrar por tipo" className={claseInput(false, 'mt-0 pr-9 sm:w-56')} onChange={(e) => setTipo(e.target.value)}>
-              <option value="">Todo</option>
-              {Object.entries(TIPOS).map(([clave, nombre]) => <option key={clave} value={clave}>{nombre}</option>)}
-            </select>
-          </div>
-
+      <ListaConTabla
+        filtros={(
+          <>
+            <Buscador valor={busqueda} onCambio={setBusqueda} placeholder="Persona, venta o detalle" className="sm:w-96" />
+            <Selector aria-label="Filtrar por tipo" valor={tipo} onCambio={setTipo} className="w-full sm:w-auto">
+              <option value="">Todos los tipos</option>
+              {Object.entries(TIPOS).map(([clave, t]) => <option key={clave} value={clave}>{t.nombre}</option>)}
+            </Selector>
+          </>
+        )}
+        resumen={datos && `${datos.total} ${datos.total === 1 ? 'autorización' : 'autorizaciones'}`}>
+        <div className="border-t border-slate-200">
           {!datos ? !error && (
-            <div className="space-y-2 motion-safe:animate-pulse" role="status" aria-label="Cargando autorizaciones">
-              {[0, 1, 2, 3].map((i) => <div key={i} className="h-16 rounded-lg bg-slate-100" />)}
-            </div>
+            <div className="space-y-3 p-5" role="status" aria-label="Cargando autorizaciones">{[0, 1, 2, 3, 4].map((i) => <Esqueleto key={i} className="h-12" />)}</div>
           ) : datos.autorizaciones.length === 0 ? (
-            <p className="py-10 text-center text-base text-slate-600">{busqueda || tipo ? 'Ninguna autorización coincide con el filtro.' : 'Aún no se ha autorizado nada. Aquí verás los descuentos, cambios de precio, créditos, anulaciones y devoluciones que se aprueben.'}</p>
+            filtrando ? <Vacio icono={SearchX} titulo="Sin coincidencias" detalle="Prueba con otra palabra o quita los filtros."><Boton onClick={() => { setBusqueda(''); setTipo(''); }}>Ver todas</Boton></Vacio>
+              : <Vacio icono={ShieldCheck} titulo="Aún no se ha autorizado nada" detalle="Aquí verás los descuentos, cambios de precio, créditos, anulaciones y devoluciones que se aprueben." />
           ) : (
-            <Entrada>
-              <ul className="divide-y divide-slate-200 border-t border-slate-200">
+            <>
+              <div className={`hidden bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-600 lg:grid ${columnas}`} aria-hidden="true"><span className="pl-12">Qué se autorizó</span><span>Quién</span><span className="text-right">Cuándo</span></div>
+              <ul className="divide-y divide-slate-100 lg:border-t lg:border-slate-200">
                 {datos.autorizaciones.map((a) => (
-                  <li key={a.id} className="grid gap-x-6 gap-y-1 py-3.5 text-[15px] md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)_12rem] md:items-start">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-slate-950">{a.tipo_nombre}{a.referencia && <span className="font-normal text-slate-600">, {a.referencia}</span>}</p>
-                      <p className="break-words text-slate-700">{a.detalle}</p>
+                  <li key={a.id} className={`grid gap-y-1 px-5 py-3.5 lg:items-center ${columnas}`}>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <IconoTipo tipo={a.tipo} />
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-950">{a.tipo_nombre}{a.referencia && <span className="font-normal tabular-nums text-slate-600">, {a.referencia}</span>}</p>
+                        <p className="break-words text-slate-700">{a.detalle}</p>
+                      </div>
                     </div>
-                    <p className="break-words text-slate-600">
-                      {a.propia ? <>Lo hizo <strong className="font-medium text-slate-950">{a.autoriza}</strong>, que administra</>
-                        : <>Lo pidió <strong className="font-medium text-slate-950">{a.solicita}</strong> y lo aprobó <strong className="font-medium text-slate-950">{a.autoriza}</strong></>}
+                    <p className="break-words pl-12 text-slate-600 lg:pl-0">
+                      {a.propia ? <>Lo hizo <Fuerte>{a.autoriza}</Fuerte>, que administra</> : <>Lo pidió <Fuerte>{a.solicita}</Fuerte> y lo aprobó <Fuerte>{a.autoriza}</Fuerte></>}
                     </p>
-                    <p className="tabular-nums text-slate-600 md:text-right">{fechaHora(a.fecha)}</p>
+                    <p className="whitespace-nowrap pl-12 text-sm tabular-nums text-slate-600 lg:pl-0 lg:text-right">{fechaHora(a.fecha)}</p>
                   </li>
                 ))}
               </ul>
-              {datos.pagina < datos.paginas && <Boton icono={ChevronDown} className="mt-3 w-full" disabled={cargandoMas} onClick={verMas}>{cargandoMas ? 'Cargando…' : 'Ver más'}</Boton>}
-            </Entrada>
+              {datos.pagina < datos.paginas && <div className="border-t border-slate-100 p-4"><Boton icono={ChevronDown} className="w-full" cargando={cargandoMas} onClick={verMas}>{cargandoMas ? 'Cargando…' : 'Ver más'}</Boton></div>}
+            </>
           )}
-        </section>
-      </div>
-    </MainLayout>
+        </div>
+      </ListaConTabla>
+    </Pagina>
   );
 };
 

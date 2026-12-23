@@ -54,7 +54,7 @@ class PinController extends Controller
 
         $llave = "mi-pin:{$user->id}";
         if (RateLimiter::tooManyAttempts($llave, self::INTENTOS)) {
-            throw ValidationException::withMessages(['password' => 'Demasiados intentos. Espera '.ceil(RateLimiter::availableIn($llave) / 60).' minuto(s).']);
+            throw ValidationException::withMessages(['password' => 'Demasiados intentos. Espera '.ceil(RateLimiter::availableIn($llave) / 60).' min.']);
         }
         if (! Hash::check($datos['password'], $user->password)) {
             RateLimiter::hit($llave, self::ESPERA_SEGUNDOS);

@@ -2,12 +2,14 @@ import React from 'react';
 import { Link } from '@inertiajs/react';
 import { ArrowLeftRight, Clock, LockKeyhole, LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { IconoMarca } from '@/Components/kit/Marca';
 
 const accion =
-  'inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-3 text-[15px] font-medium text-slate-200 transition-colors duration-150 hover:bg-slate-800 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-400';
+  'inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-3 text-[15px] font-medium text-slate-200 transition-colors duration-150 hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-400';
 
 const BarraSuperior = ({ empresa, caja, cajero, conTurno, enEspera, onGuardadas, onMovimiento, onCerrarTurno }) => (
-  <header className="flex h-14 shrink-0 items-center gap-1 bg-slate-950 pl-4 pr-1.5 text-white sm:gap-2">
+  <header className="flex h-14 shrink-0 items-center gap-1 bg-tinta-950 pl-4 pr-1.5 text-white sm:gap-2">
+    <IconoMarca className="mr-1.5 hidden h-9 w-9 sm:block" />
     <div className="mr-auto min-w-0 leading-tight">
       <p className="truncate text-base font-bold">{empresa}</p>
       <p className="truncate text-sm text-slate-300">{caja ? `${caja}, ${cajero}` : cajero}</p>

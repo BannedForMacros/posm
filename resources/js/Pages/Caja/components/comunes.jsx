@@ -18,7 +18,7 @@ export const InputMonto = React.forwardRef(({ valor, onCambio, error, grande = f
       inputMode="decimal"
       autoComplete="off"
       aria-invalid={Boolean(error)}
-      className={claseInput(error, cn('mt-0 pl-12 pr-4 text-right tabular-nums', grande && 'h-16 pl-14 text-3xl font-semibold', className))}
+      className={claseInput(error, cn('mt-0 pl-12 pr-4 text-right tabular-nums', grande && 'h-[68px] pl-14 font-precio text-4xl font-bold', className))}
       value={valor}
       onChange={(e) => onCambio(limpiarPrecio(e.target.value))}
       {...props}
@@ -30,7 +30,7 @@ InputMonto.displayName = 'InputMonto';
 export const Diferencia = ({ valor }) => {
   if (valor === null || valor === undefined) return <span className="text-slate-500">—</span>;
   const n = Number(valor);
-  const color = n === 0 ? 'text-green-700' : n < 0 ? 'text-red-700' : 'text-amber-700';
+  const color = n === 0 ? 'text-emerald-700' : n < 0 ? 'text-red-700' : 'text-amber-800';
   return (
     <span className={cn('font-semibold tabular-nums', color)}>
       {n === 0 ? 'Cuadrado' : `${n < 0 ? 'Falta' : 'Sobra'} ${formatoSoles(Math.abs(n))}`}

@@ -1,6 +1,8 @@
 # Diseño de POS.M
 
-Sistema para puntos de venta de cualquier rubro. Azul, plomo, blanco y negro. Nunca naranja ni lenguaje de restaurante.
+Sistema para puntos de venta de cualquier rubro. Es un producto de **Data Business** (dbperu.com) y usa su identidad:
+azul `#1652A8`, marino `#204078`, negro azulado `#0A1428`, plomos, blanco y el turquesa `#00C8A8` del guion de su logo.
+Nunca naranja ni lenguaje de restaurante.
 
 ## Principio
 La herramienta desaparece y queda la tarea: letra grande, contraste alto, una acción principal por pantalla y cero
@@ -11,14 +13,16 @@ adornos. La identidad está en tres cosas propias: las **etiquetas de góndola**
 `Pagina`, `ListaConTabla`, `Tabla`, `Tarjeta`, `Cifras`, `Modal`, `confirmar()`, `toast()`, `Boton`, `BotonIcono`, `Acciones`,
 `Campo`, `claseInput`, `Buscador`, `Selector`, `Interruptor`, `Pestanas`, `Insignia`, `Aviso`, `AvisoError`, `Vacio`, `Esqueleto`,
 `Entrada`, `Ilustracion`. Si falta algo, se agrega ahí; no se copian clases en la página.
-Los archivos de `Components/ui` y `Components/admin` son adaptadores de compatibilidad: código nuevo no los usa.
 
 ## Tokens (tailwind.config.js)
 - `marca-600` acción principal, selección y enlaces. `marca-50/100` fondos de selección. No decorar con azul.
+- `acento-500` (turquesa) SOLO para vender y cobrar (`Boton variante="cobrar"`, texto `tinta-950`) y como guion de marca. Texto turquesa sobre
+  blanco: `acento-700`. Verde y esmeralda son alias del turquesa. Nada de colores en hexadecimal en las páginas (en gráficas: `#1652a8`, `#b7d0f1`, `#00c8a8`).
 - `tinta-950/900` menú, encabezado del POS y avisos. `lienzo` fondo de la app. Grises: `slate` (`gray` es alias).
 - Estados: `Insignia tono="bien|alerta|mal|neutro|marca"`. Verde = abierto/cobrado, ámbar = atención, rojo = anulado/falta.
 - Radios: `rounded-control` (10 px) en controles, `rounded-tarjeta` (14 px) en tarjetas, `rounded-2xl` en ventanas.
-- Sombras: `shadow-tarjeta`, `shadow-flotante`. Tipografía: Geist; 15 px base, 14 px mínimo en texto secundario.
+- Sombras: `shadow-tarjeta`, `shadow-flotante`. Tipografía: Sora en títulos (`font-titulo`, ya aplicada a h1-h3), Mulish en texto,
+  Sofia Sans Condensed en precios; 15 px base, 14 px mínimo en texto secundario.
 
 ## Estructura de una pantalla
 1. `<Pagina titulo descripcion acciones>`: título FUERA de la tarjeta; a lo más un botón `primario`, al final.

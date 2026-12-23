@@ -1,270 +1,101 @@
-import React, { useState, useEffect } from 'react';
-import MainLayout from '@/Layouts/MainLayout';
-import DataTable from 'react-data-table-component';
-import IconButton from '@/Components/ui/IconButton';
-import { Eye } from 'lucide-react';
+// Movimientos: a la izquierda los artículos, a la derecha la historia del elegido.
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRightLeft, SearchX } from 'lucide-react';
+import { AvisoError, Boton, Buscador, Esqueleto, Pagina, Selector, Tarjeta, Vacio } from '@/Components/kit';
+import { foco } from '@/Components/kit/base';
+import { cn } from '@/lib/utils';
+import { CeldaArticulo, Miniatura, urlFoto } from '@/Pages/ArticuloManage/components/FotoArticulo';
+import { cantidad, codigoVisible, coincideArticulo, nombresFamilia, unidadDe, useFamiliasCatalogo, useUnidadesMedida } from '@/Pages/ArticuloManage/utils/articulo';
+import { useAlmacenes, useStock } from '@/Pages/Inventario/hooks/useStock';
+import Kardex from './components/Kardex';
 import ViewDocModal from './components/ViewDocModal';
 
-// Importamos nuestro nuevo <SelectWithSearchInDropdown>
-import SelectWithSearchInDropdown from '@/Components/ui/SelectWithSearchInDropdown';
+const TOPE = 100; // filas dibujadas a la vez; para el resto, el buscador
 
 export default function MovementsIndex() {
-  // Listas para selects
-  const [almacenes, setAlmacenes] = useState([]);
-  const [productos, setProductos] = useState([]);
+  const { filas, cargando, error, recargar } = useStock();
+  const { almacenes } = useAlmacenes();
+  const { familias } = useFamiliasCatalogo();
+  const { unidades } = useUnidadesMedida();
+  const [almacen, setAlmacen] = useState('');
+  const [busqueda, setBusqueda] = useState('');
+  const [elegido, setElegido] = useState(null); // id de la fila de stock
+  const [enCelular, setEnCelular] = useState(false); // en pantallas chicas: true = se ve la historia, no la lista
+  const [documento, setDocumento] = useState({ abierto: false, doc: null });
+  const varios = almacenes.length > 1;
 
-  // Filtros
-  const [almacenId, setAlmacenId] = useState('');
-  const [productId, setProductId] = useState('');
+  // Arriba lo que se movió hace poco: es lo que casi siempre se viene a revisar.
+  const lista = useMemo(
+    () => filas.filter((f) => (!almacen || f.almacen_id === Number(almacen)) && coincideArticulo(f.articulo, busqueda))
+      .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)) || a.articulo.nombrearticulo.localeCompare(b.articulo.nombrearticulo, 'es')),
+    [filas, almacen, busqueda]
+  );
+  useEffect(() => { if (elegido === null && lista.length) setElegido(lista[0].id); }, [lista, elegido]);
 
-  // Movimientos y estado de carga
-  const [movements, setMovements] = useState([]);
-  const [loading, setLoading] = useState(false);
-
-  // Stock inicial
-  const [stockInicial, setStockInicial] = useState(null);
-
-  // Modal para ver documento
-  const [isDocModalOpen, setIsDocModalOpen] = useState(false);
-  const [docData, setDocData] = useState(null);
-
-  useEffect(() => {
-    fetchAlmacenes();
-    fetchProductos();
-  }, []);
-
-  useEffect(() => {
-    if (!almacenId || !productId) {
-      setMovements([]);
-      setStockInicial(null);
-      return;
-    }
-    fetchMovements();
-    fetchStockInicial(almacenId, productId);
-  }, [almacenId, productId]);
-
-  async function fetchAlmacenes() {
-    try {
-      const res = await fetch('/api/almacenes');
-      if (!res.ok) throw new Error('Error al obtener almacenes');
-      const data = await res.json();
-      setAlmacenes(data);
-    } catch (error) {
-      console.error(error);
-    }
-  }
-
-  async function fetchProductos() {
-    try {
-      const res = await fetch('/api/articulos');
-      if (!res.ok) throw new Error('Error al obtener artículos');
-      const data = await res.json();
-      setProductos(data);
-    } catch (error) {
-      console.error(error);
-    }
-  }
-
-  async function fetchMovements() {
-    setLoading(true);
-    try {
-      const url = `/api/warehouse-movements?almacen_id=${almacenId}&product_id=${productId}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Error al obtener movimientos');
-      const data = await res.json();
-      setMovements(data);
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function fetchStockInicial(aId, pId) {
-    try {
-      const url = `/api/inventario-inicial/stock?almacen_id=${aId}&cod_articulo=${pId}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Error al obtener stock inicial');
-      const data = await res.json();
-      const si = parseFloat(data.stock_inicial) || 0;
-      setStockInicial(si);
-    } catch (error) {
-      console.error(error);
-      setStockInicial(null);
-    }
-  }
-
-  function calculateStockFinal() {
-    if (stockInicial === null) return '';
-    let sumIngreso = 0;
-    let sumSalida = 0;
-    movements.forEach(m => {
-      const mov = (m.warehouse_document?.tipo_movimiento || '').toUpperCase();
-      const qty = parseFloat(m.cantidad) || 0;
-      if (mov === 'INGRESO') sumIngreso += qty;
-      if (mov === 'SALIDA')  sumSalida += qty;
-    });
-    return stockInicial + sumIngreso - sumSalida;
-  }
-
-  const handleViewDoc = async (docId) => {
-    try {
-      const res = await fetch(`/api/warehouse-documents/${docId}`);
-      if (!res.ok) throw new Error('Error al obtener documento');
-      const data = await res.json();
-      setDocData(data);
-      setIsDocModalOpen(true);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
-  const handleCloseModal = () => {
-    setDocData(null);
-    setIsDocModalOpen(false);
-  };
-
-  // Columnas
-  const columns = [
-    {
-      name: 'Fecha',
-      selector: row => row.warehouse_document?.fecha || '-',
-      width: '130px',
-      sortable: true,
-    },
-    {
-      name: 'Producto',
-      selector: row => row.articulo?.nombrearticulo || 'Sin nombre',
-      grow: 2,
-      sortable: true,
-    },
-    {
-      name: 'Tipo Mov.',
-      width: '100px',
-      cell: row => {
-        const mov = (row.warehouse_document?.tipo_movimiento || '').toUpperCase();
-        if (mov === 'INGRESO') return <span className="text-green-600 font-bold">{mov}</span>;
-        if (mov === 'SALIDA')  return <span className="text-red-600 font-bold">{mov}</span>;
-        return mov;
-      },
-      sortable: true,
-    },
-    {
-      name: 'Cantidad',
-      selector: row => row.cantidad,
-      width: '100px',
-      sortable: true,
-    },
-    {
-      name: 'Acción',
-      cell: row => (
-        <IconButton
-          icon={Eye}
-          label="Ver"
-          variant="info"
-          size="sm"
-          onClick={() => handleViewDoc(row.warehouse_document_id)}
-        />
-      ),
-      width: '80px'
-    }
-  ];
-
-  // Preparamos items para SelectWithSearchInDropdown
-  const itemsArticulos = productos.map((p) => ({
-    label: p.nombrearticulo,
-    value: p.codarticulo,
-  }));
-
-  const stockFinal = calculateStockFinal();
+  const fila = filas.find((f) => f.id === elegido);
+  const familiaDe = (f) => nombresFamilia(familias, f.articulo).familia;
+  const elegir = (f) => { setElegido(f.id); setEnCelular(true); window.scrollTo({ top: 0 }); };
 
   return (
-    <MainLayout>
-      <div className="container mx-auto p-6 bg-white shadow-lg rounded-lg">
-        <h1 className="text-2xl font-bold mb-4">Movimientos de Almacén</h1>
+    <Pagina titulo="Movimientos" descripcion="Todo lo que entró y salió de cada artículo: compras, ventas y devoluciones.">
+      <AvisoError onReintentar={recargar}>{error}</AvisoError>
 
-        {/* Filtros */}
-        <div className="flex flex-wrap gap-6 mb-6 items-end relative">
-          {/* Selector Almacén */}
-          <div className="flex flex-col">
-            <label className="text-sm font-medium text-gray-700 mb-1">
-              Almacén
-            </label>
-            <select
-              className="border px-2 py-1 rounded w-52"
-              value={almacenId}
-              onChange={(e) => {
-                setAlmacenId(e.target.value);
-                // al cambiar almacén, reseteamos productId
-                setProductId('');
-                setMovements([]);
-                setStockInicial(null);
-              }}
-            >
-              <option value="">Seleccione...</option>
-              {almacenes.map((alm) => (
-                <option key={alm.id} value={alm.id}>
-                  {alm.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Select con búsqueda en el dropdown */}
-          <div className="flex flex-col">
-            <label className="text-sm font-medium text-gray-700 mb-1">
-              Artículo
-            </label>
-            <SelectWithSearchInDropdown
-              items={itemsArticulos}
-              placeholder="Buscar artículo..."
-              width="w-72"
-              value={productId}
-              onChange={(val) => {
-                setProductId(val);
-              }}
-            />
-          </div>
-
-          {/* Stock Inicial */}
-          {almacenId && productId && (
-            <div className="flex flex-col items-center" style={{ width: '150px' }}>
-              <span className="text-sm font-medium text-gray-700 mb-1">Stock Inicial</span>
-              <span className="border px-3 py-2 rounded text-center font-medium w-full">
-                {stockInicial !== null ? stockInicial : 'N/A'}
-              </span>
+      {!cargando && !error && !filas.length ? (
+        <Tarjeta>
+          <Vacio icono={ArrowRightLeft} titulo="Aún no hay artículos con stock" detalle="Pon el stock inicial o registra una compra; desde ahí cada venta y cada ingreso quedará anotado aquí.">
+            <Boton variante="primario" href="/inventario-inicial">Poner stock inicial</Boton>
+          </Vacio>
+        </Tarjeta>
+      ) : !error && (
+        <div className="grid items-start gap-5 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]">
+          <Tarjeta sinRelleno className={cn('overflow-hidden lg:sticky lg:top-20', enCelular && 'max-lg:hidden')}>
+            <div className="flex flex-col gap-2 border-b border-slate-200 p-4">
+              <Buscador valor={busqueda} onCambio={setBusqueda} placeholder="Buscar artículo" className="sm:w-full" />
+              {varios && (
+                <Selector valor={almacen} onCambio={setAlmacen} aria-label="Almacén" className="w-full">
+                  <option value="">Todos los almacenes</option>
+                  {almacenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+                </Selector>
+              )}
             </div>
-          )}
+            {cargando ? (
+              <div className="space-y-3 p-4" role="status" aria-label="Cargando">{Array.from({ length: 7 }).map((_, i) => <Esqueleto key={i} className="h-12" />)}</div>
+            ) : lista.length ? (
+              <ul className="barra-fina max-h-[calc(100dvh-13rem)] overflow-y-auto p-2 max-lg:max-h-none">
+                {lista.slice(0, TOPE).map((f) => (
+                  <li key={f.id}>
+                    <button type="button" onClick={() => elegir(f)} aria-current={f.id === elegido || undefined}
+                      className={cn('flex w-full items-center justify-between gap-3 rounded-lg px-3 py-1.5 text-left transition-colors duration-150', f.id === elegido ? 'lg:bg-marca-50 lg:ring-1 lg:ring-inset lg:ring-marca-200' : 'hover:bg-slate-50', foco)}>
+                      <CeldaArticulo nombre={f.articulo.nombrearticulo} familia={familiaDe(f)} src={urlFoto(f.articulo)} detalle={varios ? f.almacen?.nombre : `Código ${codigoVisible(f.articulo)}`} />
+                      <span className={cn('shrink-0 text-right font-semibold tabular-nums', f.nivel === 'agotado' ? 'text-red-700' : 'text-slate-900')}>{cantidad(f.stock)}</span>
+                    </button>
+                  </li>
+                ))}
+                {lista.length > TOPE && <li className="px-3 py-3 text-sm text-slate-600">Se muestran {TOPE} de {lista.length}. Usa el buscador para llegar a los demás.</li>}
+              </ul>
+            ) : <Vacio icono={SearchX} titulo="Sin coincidencias" detalle="Prueba con otra palabra." className="py-10" />}
+          </Tarjeta>
+
+          <Tarjeta className={cn(!enCelular && 'max-lg:hidden')}>
+            {fila ? (
+              <>
+                <Boton variante="suave" tamano="sm" icono={ArrowLeft} onClick={() => setEnCelular(false)} className="-ml-3 mb-3 lg:hidden">Elegir otro artículo</Boton>
+                <div className="mb-5 flex items-center gap-4">
+                  <Miniatura src={urlFoto(fila.articulo)} nombre={fila.articulo.nombrearticulo} familia={familiaDe(fila)} className="h-16 w-16 rounded-tarjeta" />
+                  <div className="min-w-0">
+                    <h2 className="break-words text-xl font-bold leading-snug tracking-tight text-slate-950">{fila.articulo.nombrearticulo}</h2>
+                    <p className="text-slate-600">Código {codigoVisible(fila.articulo)} · Almacén {fila.almacen?.nombre}</p>
+                  </div>
+                </div>
+                <Kardex key={fila.id} item={fila} unidad={unidadDe(unidades, fila.articulo.codunidad)?.abreviatura} onVerDocumento={(doc) => setDocumento({ abierto: true, doc })} />
+              </>
+            ) : (
+              <div className="space-y-4"><Esqueleto className="h-16" /><Esqueleto className="h-[74px]" /><Esqueleto className="h-14" /><Esqueleto className="h-14" /></div>
+            )}
+          </Tarjeta>
         </div>
-
-        <DataTable
-          columns={columns}
-          data={movements}
-          progressPending={loading}
-          progressComponent={<div className="p-4">Cargando movimientos...</div>}
-          noDataComponent={<div className="p-4">No hay movimientos registrados.</div>}
-          highlightOnHover
-          pointerOnHover
-        />
-
-        {/* Stock Final */}
-        {almacenId && productId && (
-          <div className="flex justify-end mt-2">
-            <div className="border bg-gray-50 rounded p-2 font-semibold text-marca-600">
-              Stock Final: {stockFinal !== '' ? stockFinal : '---'}
-            </div>
-          </div>
-        )}
-
-        {/* Modal para ver documento */}
-        {isDocModalOpen && (
-          <ViewDocModal
-            isOpen={isDocModalOpen}
-            onClose={handleCloseModal}
-            docData={docData}
-          />
-        )}
-      </div>
-    </MainLayout>
+      )}
+      <ViewDocModal isOpen={documento.abierto} documento={documento.doc} familias={familias} onClose={() => setDocumento((d) => ({ ...d, abierto: false }))} />
+    </Pagina>
   );
 }

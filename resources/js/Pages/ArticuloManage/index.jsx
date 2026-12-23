@@ -1,167 +1,170 @@
-// Gestión de artículos de la empresa activa.
+// Artículos de la empresa activa.
 import React, { useMemo, useState } from 'react';
-import MainLayout from '@/Layouts/MainLayout';
-import DataTable from 'react-data-table-component';
-import IconButton from '@/Components/ui/IconButton';
-import EstadoIndicador from '@/Components/ui/EstadoIndicador';
-import { Plus, Edit, Eye, Trash2, Search, PackageOpen } from 'lucide-react';
-import { useArticulos, toast } from './hooks/useArticulos';
+import { Eye, PackagePlus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AvisoError, Boton, BotonIcono, Buscador, ListaConTabla, Pagina, Selector, Vacio, toast } from '@/Components/kit';
+import { useArticulos } from './hooks/useArticulos';
 import ArticuloModal from './components/ArticuloModal';
-import { Miniatura, urlFoto } from './components/FotoArticulo';
+import { CeldaArticulo, urlFoto } from './components/FotoArticulo';
+import TablaLista, { columnaAcciones, useTablaAncha } from './components/TablaLista';
 import { ViewModal } from './components/ViewModal';
-import { customStyles } from './styles/tableStyles';
-import { codigoVisible, coincideArticulo, compararCodigos, nombresFamilia, useFamiliasCatalogo, useUnidadesMedida } from './utils/articulo';
+import { cantidad, codigoVisible, coincideArticulo, compararCodigos, contar, nombresFamilia, unidadDe, useFamiliasCatalogo, useUnidadesMedida } from './utils/articulo';
+
+// Lo que suele faltar completar en el catálogo.
+const FALTA = {
+  foto: (a) => !urlFoto(a),
+  barras: (a) => !a.codbarra,
+  familia: (a) => !a.codfamilia,
+};
 
 const ArticulosManage = () => {
   const { articulos, loading, error, fetchArticulos, eliminarArticulo } = useArticulos();
   const { familias, cargando: cargandoFamilias, recargar: recargarFamilias } = useFamiliasCatalogo();
-
   const { unidades } = useUnidadesMedida();
-  const siglaUnidad = (row) => unidades.find((u) => Number(u.codunidad) === Number(row.codunidad ?? 1))?.siglasunat ?? '';
+  const ancha = useTablaAncha();
   const [busqueda, setBusqueda] = useState('');
+  const [familia, setFamilia] = useState('');
+  const [falta, setFalta] = useState('');
   const [formulario, setFormulario] = useState({ abierto: false, articulo: null });
-  const [detalle, setDetalle] = useState(null);
+  const [detalle, setDetalle] = useState({ abierto: false, articulo: null });
 
   const filtrados = useMemo(
-    () => articulos.filter((a) => coincideArticulo(a, busqueda)),
-    [articulos, busqueda]
+    () => articulos.filter((a) => coincideArticulo(a, busqueda) && (!familia || a.codfamilia === familia) && (!falta || FALTA[falta](a))),
+    [articulos, busqueda, familia, falta]
   );
+  const filtrando = Boolean(busqueda.trim() || familia || falta);
 
   const abrirFormulario = (articulo = null) => {
     recargarFamilias(); // por si se crearon familias en otra pestaña
+    setDetalle((d) => ({ ...d, abierto: false }));
     setFormulario({ abierto: true, articulo });
   };
+  const verDetalle = (articulo) => setDetalle({ abierto: true, articulo });
 
   const alGuardar = async (_, mensaje) => {
-    setFormulario({ abierto: false, articulo: null });
+    setFormulario((f) => ({ ...f, abierto: false }));
     await fetchArticulos();
-    toast(mensaje || 'Guardado');
+    toast(mensaje || 'Artículo guardado');
   };
 
-  const columns = [
+  const columnas = [
     {
-      name: 'Código',
-      selector: (row) => codigoVisible(row),
+      name: 'Artículo',
+      selector: (a) => a.nombrearticulo,
       sortable: true,
-      sortFunction: (a, b) => compararCodigos(codigoVisible(a), codigoVisible(b)),
-      width: '120px',
-      cell: (row) => <span className="font-mono text-sm">{codigoVisible(row)}</span>,
+      grow: 4,
+      minWidth: '0px',
+      cell: (a) => {
+        const nombres = nombresFamilia(familias, a);
+        return (
+          <CeldaArticulo nombre={a.nombrearticulo} familia={nombres.familia} src={urlFoto(a)}
+            detalle={<>Código {codigoVisible(a)}{!ancha && nombres.familia && ` · ${nombres.familia}`}{a.codbarra && <span className="max-sm:block"><span className="max-sm:hidden"> · </span>Barras {a.codbarra}</span>}</>} />
+        );
+      },
     },
+    { name: 'Código', selector: (a) => codigoVisible(a), sortable: true, sortFunction: (a, b) => compararCodigos(codigoVisible(a), codigoVisible(b)), omit: true },
     {
-      name: 'Nombre',
-      selector: (row) => row.nombrearticulo,
+      name: 'Familia',
+      selector: (a) => { const n = nombresFamilia(familias, a); return `${n.familia} ${n.subfamilia}`; },
       sortable: true,
-      grow: 3,
-      minWidth: '210px',
-      cell: (row) => (
-        <div className="flex items-center gap-3">
-          <Miniatura src={urlFoto(row)} />
-          <span>{row.nombrearticulo}</span>
-        </div>
-      ),
+      grow: 2,
+      omit: !ancha,
+      cell: (a) => {
+        const n = nombresFamilia(familias, a);
+        return n.familia ? (
+          <div className="min-w-0">
+            <p className="truncate font-medium text-slate-900">{n.familia}</p>
+            {n.subfamilia && <p className="truncate text-sm text-slate-600">{n.subfamilia}</p>}
+          </div>
+        ) : <span className="text-sm text-slate-600">Sin familia</span>;
+      },
     },
-    { name: 'Unidad', selector: (row) => siglaUnidad(row), sortable: true, width: '100px' },
-    { name: 'Familia', selector: (row) => nombresFamilia(familias, row).familia, sortable: true, grow: 1.5 },
-    { name: 'Subfamilia', selector: (row) => nombresFamilia(familias, row).subfamilia, sortable: true, grow: 1.5 },
     {
-      name: 'Cód. barras',
-      selector: (row) => row.codbarra ?? '',
-      cell: (row) => <span className="font-mono text-sm text-slate-600">{row.codbarra}</span>,
-      grow: 1.5,
-    },
-    { name: 'Estado', cell: (row) => <EstadoIndicador estado={row.estado} />, width: '130px' },
-    {
-      name: 'Acciones',
+      name: 'Unidad',
+      selector: (a) => unidadDe(unidades, a.codunidad)?.unidad ?? '',
+      sortable: true,
       width: '150px',
-      cell: (row) => (
-        <div className="flex gap-2">
-          <IconButton icon={Eye} label="Ver" variant="info" size="sm" onClick={() => setDetalle(row)} />
-          <IconButton icon={Edit} label="Editar" variant="warning" size="sm" onClick={() => abrirFormulario(row)} />
-          <IconButton icon={Trash2} label="Eliminar" variant="danger" size="sm" onClick={() => eliminarArticulo(row)} />
-        </div>
-      ),
+      omit: !ancha,
+      cell: (a) => <span className="capitalize">{unidadDe(unidades, a.codunidad)?.unidad}</span>,
     },
+    {
+      name: 'Stock mínimo',
+      selector: (a) => Number(a.stockminimo ?? 0),
+      sortable: true,
+      right: true,
+      width: '160px',
+      omit: !ancha,
+      cell: (a) => (Number(a.stockminimo) || Number(a.stockmaximo) ? (
+        <div className="text-right">
+          <p className="font-medium text-slate-900">{cantidad(a.stockminimo)}</p>
+          {Number(a.stockmaximo) > 0 && <p className="text-sm text-slate-600">máximo {cantidad(a.stockmaximo)}</p>}
+        </div>
+      ) : <span className="text-sm text-slate-600">Sin definir</span>),
+    },
+    columnaAcciones(ancha ? 3 : 1, (a) => (
+      <>
+        <BotonIcono icono={Eye} etiqueta="Ver ficha" onClick={() => verDetalle(a)} />
+        {ancha && <BotonIcono icono={Pencil} etiqueta="Editar" onClick={() => abrirFormulario(a)} />}
+        {ancha && <BotonIcono icono={Trash2} etiqueta="Eliminar" tono="peligro" onClick={() => eliminarArticulo(a)} />}
+      </>
+    )),
   ];
 
-  const vacio = (
-    <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <PackageOpen className="h-10 w-10 text-slate-300" />
-      {busqueda ? (
-        <p className="text-slate-500">Ningún artículo coincide con “{busqueda}”.</p>
-      ) : (
-        <>
-          <p className="text-slate-500">Aún no hay artículos registrados.</p>
-          <IconButton icon={Plus} label="Crear el primero" variant="primary" size="md" onClick={() => abrirFormulario()} />
-        </>
-      )}
-    </div>
-  );
-
   return (
-    <MainLayout>
-      <div className="w-full rounded-xl bg-white p-6 shadow-sm">
-        <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800">Artículos</h1>
-            <p className="text-sm text-slate-500 tabular-nums">
-              {loading ? 'Cargando…' : `${articulos.length} artículo(s) activos`}
-            </p>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                className="h-10 w-full rounded-lg border border-slate-300 pl-9 pr-3 text-sm focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/40 sm:w-80"
-                placeholder="Buscar por código, nombre o cód. barras"
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-              />
-            </div>
-            <IconButton icon={Plus} label="Crear artículo" variant="primary" size="md" onClick={() => abrirFormulario()} />
-          </div>
-        </div>
+    <Pagina titulo="Artículos" descripcion="Todo lo que vendes o guardas en el almacén."
+      acciones={<Boton variante="primario" icono={Plus} onClick={() => abrirFormulario()} className="max-sm:w-full">Nuevo artículo</Boton>}>
+      <AvisoError onReintentar={fetchArticulos}>{error}</AvisoError>
 
-        {error && (
-          <div className="mb-4 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            <span>{error}</span>
-            <button type="button" className="font-semibold underline" onClick={fetchArticulos}>Reintentar</button>
-          </div>
+      <ListaConTabla
+        resumen={loading ? null : filtrando ? `${filtrados.length} de ${contar(articulos.length, 'artículo')}` : contar(articulos.length, 'artículo')}
+        filtros={(
+          <>
+            <Buscador valor={busqueda} onCambio={setBusqueda} placeholder="Nombre, código o código de barras" />
+            <Selector valor={familia} onCambio={setFamilia} aria-label="Familia" className="min-w-0 max-sm:flex-[3]">
+              <option value="">Todas las familias</option>
+              {familias.map((f) => <option key={f.codfamilia} value={f.codfamilia}>{f.familia}</option>)}
+            </Selector>
+            <Selector valor={falta} onCambio={setFalta} aria-label="Datos por completar" className="min-w-0 max-sm:flex-[2]" opciones={[
+              { valor: '', nombre: 'Ver todos' },
+              { valor: 'foto', nombre: 'Sin foto' },
+              { valor: 'barras', nombre: 'Sin código de barras' },
+              { valor: 'familia', nombre: 'Sin familia' },
+            ]} />
+          </>
         )}
-
-        <DataTable
-          columns={columns}
-          data={filtrados}
-          customStyles={customStyles}
-          progressPending={loading}
-          progressComponent={
-            <div className="w-full space-y-2 p-4">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="h-10 animate-pulse rounded bg-slate-100" />
-              ))}
-            </div>
-          }
-          noDataComponent={vacio}
-          pagination
-          paginationPerPage={25}
-          paginationRowsPerPageOptions={[25, 50, 100]}
-          fixedHeader
-          fixedHeaderScrollHeight="65vh"
-          highlightOnHover
+      >
+        <TablaLista
+          columnas={columnas}
+          datos={filtrados}
+          keyField="codarticulo"
+          cargando={loading}
+          buscando={filtrando}
+          onAbrir={verDetalle}
+          vacio={(
+            <Vacio icono={PackagePlus} titulo="Aún no tienes artículos" detalle="Crea el primero con su nombre; el código se asigna solo y el precio lo pones en Listas de precios.">
+              <Boton variante="primario" icono={Plus} onClick={() => abrirFormulario()}>Crear el primer artículo</Boton>
+            </Vacio>
+          )}
         />
+      </ListaConTabla>
 
-        <ArticuloModal
-          isOpen={formulario.abierto}
-          articulo={formulario.articulo}
-          familias={familias}
-          cargandoFamilias={cargandoFamilias}
-          onClose={() => setFormulario({ abierto: false, articulo: null })}
-          onGuardado={alGuardar}
-        />
-
-        <ViewModal isOpen={Boolean(detalle)} onClose={() => setDetalle(null)} articulo={detalle} familias={familias} unidades={unidades} />
-      </div>
-    </MainLayout>
+      <ArticuloModal
+        isOpen={formulario.abierto}
+        articulo={formulario.articulo}
+        familias={familias}
+        cargandoFamilias={cargandoFamilias}
+        onClose={() => setFormulario((f) => ({ ...f, abierto: false }))}
+        onGuardado={alGuardar}
+      />
+      <ViewModal
+        isOpen={detalle.abierto}
+        articulo={detalle.articulo}
+        familias={familias}
+        unidades={unidades}
+        onClose={() => setDetalle((d) => ({ ...d, abierto: false }))}
+        onEditar={() => abrirFormulario(detalle.articulo)}
+        onEliminar={async () => { if (await eliminarArticulo(detalle.articulo)) setDetalle((d) => ({ ...d, abierto: false })); }}
+      />
+    </Pagina>
   );
 };
 

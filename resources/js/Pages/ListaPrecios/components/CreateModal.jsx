@@ -1,257 +1,133 @@
-import React, { useState, useEffect } from 'react';
-import ModalGrande from '@/Components/ui/ModalGrande';  // Tu modal grande
-import Swal from 'sweetalert2';
+// Nueva lista de precios: nombre, precios copiados de otra lista (opcional) y ajuste artículo por artículo.
+import React, { useEffect, useMemo, useState } from 'react';
+import { Copy, PackageOpen, SearchX } from 'lucide-react';
+import { AvisoError, Boton, Buscador, Campo, Esqueleto, Modal, Selector, Vacio, claseInput, confirmar, toast } from '@/Components/kit';
+import { CampoCifra } from '@/Pages/ArticuloManage/components/EdicionEnLista';
+import { CeldaArticulo, urlFoto } from '@/Pages/ArticuloManage/components/FotoArticulo';
+import { codigoVisible, coincideArticulo, contar, nombresFamilia } from '@/Pages/ArticuloManage/utils/articulo';
+import { cargarDetalle, crearLista } from '../hooks/useListaPrecios';
 
-const CreateModal = ({ isOpen, onClose, onCreated }) => {
+const TOPE = 150; // filas dibujadas a la vez; para el resto, el buscador
+
+const CreateModal = ({ isOpen, onClose, onCreated, listas, articulos, cargando, familias }) => {
   const [nombre, setNombre] = useState('');
-  const [articulosOriginal, setArticulosOriginal] = useState([]); 
-  const [articulosFiltrados, setArticulosFiltrados] = useState([]); 
+  const [precios, setPrecios] = useState({}); // { codarticulo: '12.50' }
+  const [origen, setOrigen] = useState('');
   const [busqueda, setBusqueda] = useState('');
-
-  // Para importar desde otra lista
-  const [listas, setListas] = useState([]);
-  const [listaOrigenId, setListaOrigenId] = useState('');
+  const [errorNombre, setErrorNombre] = useState('');
+  const [error, setError] = useState('');
+  const [copiados, setCopiados] = useState(null); // cuántos precios trajo la última copia
+  const [ocupado, setOcupado] = useState(''); // 'copiar' | 'guardar'
 
   useEffect(() => {
-    if (isOpen) {
-      // Cargar artículos
-      fetch('/api/articulos-manage')
-        .then(r => r.json())
-        .then(data => {
-          const conPrecio = data.map(a => ({ ...a, precio: '' }));
-          setArticulosOriginal(conPrecio);
-          setArticulosFiltrados(conPrecio);
-          setBusqueda('');
-        })
-        .catch(err => console.error(err));
-
-      // Cargar listas de precios existentes
-      fetch('/api/listaprecios')
-        .then(r => r.json())
-        .then(data => setListas(data))
-        .catch(err => console.error(err));
-
-      // Reset campos
-      setNombre('');
-      setListaOrigenId('');
-    }
+    if (!isOpen) return;
+    setNombre('');
+    setPrecios({});
+    setOrigen('');
+    setCopiados(null);
+    setBusqueda('');
+    setErrorNombre('');
+    setError('');
   }, [isOpen]);
 
-  // Filtrar en tiempo real
-  useEffect(() => {
-    if (!busqueda.trim()) {
-      setArticulosFiltrados(articulosOriginal);
-    } else {
-      const filtro = busqueda.toLowerCase();
-      const filtrados = articulosOriginal.filter(a => {
-        const nombreArt = a.nombrearticulo?.toLowerCase() || '';
-        return nombreArt.includes(filtro);
-      });
-      setArticulosFiltrados(filtrados);
-    }
-  }, [busqueda, articulosOriginal]);
+  const visibles = useMemo(() => articulos.filter((a) => coincideArticulo(a, busqueda)), [articulos, busqueda]);
+  const conPrecio = articulos.filter((a) => Number(precios[a.codarticulo]) > 0).length;
 
-  const handleImportarPrecios = async () => {
-    if (!listaOrigenId) {
-      Swal.fire('Atención', 'Seleccione la lista de precios origen', 'warning');
-      return;
-    }
-
-    const { isConfirmed } = await Swal.fire({
-      title: '¿Importar precios?',
-      text: 'Esto sobreescribirá los precios actuales de los artículos coincidentes.',
-      icon: 'question',
-      showCancelButton: true,
-      confirmButtonText: 'Sí, importar',
-      cancelButtonText: 'Cancelar'
-    });
-    if (!isConfirmed) return;
-
+  const copiar = async () => {
+    if (conPrecio && !(await confirmar({ titulo: '¿Reemplazar los precios?', texto: 'Los precios que ya escribiste se cambiarán por los de la lista elegida.', confirmar: 'Reemplazar precios', peligro: false }))) return;
+    setOcupado('copiar');
+    setError('');
     try {
-      const res = await fetch(`/api/listaprecios/detalle/${listaOrigenId}`);
-      if (!res.ok) throw new Error('Error al obtener detalles de la lista origen');
-      // El endpoint devuelve { nombre_lista, detalle: [...] } y el SP entrega
-      // los campos como codarticulo / precio_publico.
-      const { detalle: detalleOrigen = [] } = await res.json();
-
-      // Mezclar precios
-      const actualizados = articulosOriginal.map(art => {
-        const itemOrigen = detalleOrigen.find(o => o.codarticulo === art.codarticulo);
-        if (itemOrigen) {
-          return { ...art, precio: itemOrigen.precio_publico?.toString() || '' };
-        }
-        return art;
-      });
-
-      setArticulosOriginal(actualizados);
-
-      // Re-aplicamos el filtro actual
-      const nuevosFiltrados = !busqueda.trim()
-        ? actualizados
-        : actualizados.filter(a => {
-            const nombreArt = a.nombrearticulo?.toLowerCase() || '';
-            return nombreArt.includes(busqueda.toLowerCase());
-          });
-      setArticulosFiltrados(nuevosFiltrados);
-
-      Swal.fire('Éxito', 'Precios importados correctamente', 'success');
-    } catch (error) {
-      console.error('ImportarPrecios:', error);
-      Swal.fire('Error', error.message, 'error');
+      const filas = await cargarDetalle(origen);
+      const vigentes = new Set(articulos.map((a) => a.codarticulo));
+      const traidos = filas.filter((f) => vigentes.has(f.codarticulo));
+      setPrecios((p) => ({ ...p, ...Object.fromEntries(traidos.map((f) => [f.codarticulo, Number(f.precio_publico) ? Number(f.precio_publico).toFixed(2) : ''])) }));
+      setCopiados(traidos.length);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setOcupado('');
     }
   };
 
-  const handleCrear = async () => {
-    if (!nombre.trim()) {
-      Swal.fire('Error', 'Ingrese un nombre de lista', 'error');
-      return;
-    }
-    const detalle = articulosOriginal.map(a => ({
-      cod_articulo: a.codarticulo,
-      precio: a.precio ? parseFloat(a.precio) : 0
-    }));
-
+  const crear = async () => {
+    if (!nombre.trim()) return setErrorNombre('Escribe el nombre de la lista.');
+    setOcupado('guardar');
+    setError('');
     try {
-      const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-      const res = await fetch('/api/listaprecios', {
-        method: 'POST',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': token
-        },
-        body: JSON.stringify({ nombre, detalle })
-      });
-
-      if (!res.ok) {
-        throw new Error('Error al crear lista');
-      }
-
-      Swal.fire('Éxito', 'Lista creada', 'success');
-      if (onCreated) onCreated();
-      onClose();
-    } catch (error) {
-      Swal.fire('Error', error.message, 'error');
+      const { id } = await crearLista(nombre, articulos.map((a) => ({ cod_articulo: a.codarticulo, precio: Number(precios[a.codarticulo]) || 0 })));
+      toast('Lista de precios creada');
+      onCreated(id);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setOcupado('');
     }
   };
 
   return (
-    <ModalGrande
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Crear Lista de Precios"
+    <Modal
+      abierto={isOpen}
+      onCerrar={onClose}
+      bloqueado={Boolean(ocupado)}
+      ancho="lg"
+      titulo="Nueva lista de precios"
+      detalle={cargando ? null : `${conPrecio} de ${contar(articulos.length, 'artículo')} con precio`}
+      pie={(
+        <>
+          <Boton onClick={onClose} disabled={Boolean(ocupado)}>Cancelar</Boton>
+          <Boton variante="primario" onClick={crear} cargando={ocupado === 'guardar'} disabled={cargando || !articulos.length || ocupado === 'copiar'}>Crear lista</Boton>
+        </>
+      )}
     >
-      <div className="w-full mx-auto space-y-6 p-4">
-        
-        {/* Fila 1: Nombre de la lista + Importar lista existente */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Nombre de la Lista */}
+      {error && <AvisoError className="mb-4">{error}</AvisoError>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Campo etiqueta="Nombre de la lista" error={errorNombre}>
+          <input data-autofocus autoComplete="off" maxLength={100} placeholder="Ej. Mayorista" className={claseInput(errorNombre)} value={nombre} onChange={(e) => { setNombre(e.target.value); setErrorNombre(''); }} />
+        </Campo>
+        {listas.length > 0 && (
           <div>
-            <label className="block text-sm font-semibold mb-1">Nombre de la Lista:</label>
-            <input
-              type="text"
-              className="border rounded p-2 w-full"
-              value={nombre}
-              onChange={e => setNombre(e.target.value)}
-            />
+            <label htmlFor="lista-origen" className="text-sm font-medium text-slate-800">Copiar precios de otra lista <span className="font-normal text-slate-600">(opcional)</span></label>
+            <div className="mt-1.5 flex gap-2">
+              <Selector id="lista-origen" valor={origen} onCambio={(v) => { setOrigen(v); setCopiados(null); }} className="min-w-0 flex-1">
+                <option value="">Elige una lista</option>
+                {listas.map((l) => <option key={l.id} value={l.id}>{l.nombre}{Number(l.estado) === 1 ? '' : ' (inactiva)'}</option>)}
+              </Selector>
+              <Boton icono={Copy} onClick={copiar} disabled={!origen || ocupado === 'guardar'} cargando={ocupado === 'copiar'}>Copiar</Boton>
+            </div>
+            {copiados !== null && <p role="status" className="mt-1.5 text-sm text-slate-600">{copiados ? `Se ${copiados === 1 ? 'copió' : 'copiaron'} ${contar(copiados, 'precio')}. Puedes ajustarlos abajo.` : 'Esa lista no tiene precios que copiar.'}</p>}
           </div>
-
-          {/* Importar desde Lista Existente */}
-          <div>
-            <label className="block text-sm font-semibold mb-1">
-              Importar desde Lista Existente:
-            </label>
-            <div className="flex gap-2">
-              <select
-                className="border rounded p-2 flex-1"
-                value={listaOrigenId}
-                onChange={e => setListaOrigenId(e.target.value)}
-              >
-                <option value="">(Ninguna)</option>
-                {listas.map(l => (
-                  <option key={l.id} value={l.id}>
-                    {l.nombre} {l.estado === 0 ? '(Inactiva)' : ''}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="bg-gray-600 text-white px-3 py-2 rounded hover:bg-gray-700 transition"
-                onClick={handleImportarPrecios}
-              >
-                Importar
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Fila 2: Buscador de artículos */}
-        <div>
-          <label className="block text-sm font-semibold mb-1">Buscar Artículo:</label>
-          <input
-            type="text"
-            className="border rounded p-2 w-full"
-            placeholder="Escriba para filtrar artículos..."
-            value={busqueda}
-            onChange={e => setBusqueda(e.target.value)}
-          />
-        </div>
-
-        {/* Lista de artículos con precio */}
-        <div className="border p-2 max-h-[300px] overflow-auto bg-white">
-          <h3 className="font-bold mb-2">Artículos</h3>
-          {articulosFiltrados.map((art, idx) => (
-            <div key={art.codarticulo} className="flex items-center gap-2 mb-2">
-              <span className="flex-1 text-sm">
-                {art.nombrearticulo}
-              </span>
-              <label className="text-sm font-medium">Precio:</label>
-              <input
-                type="number"
-                step="0.01"
-                className="border p-1 w-24 text-right"
-                value={art.precio}
-                onChange={e => {
-                  const copia = [...articulosFiltrados];
-                  copia[idx].precio = e.target.value;
-                  setArticulosFiltrados(copia);
-                  // Actualizamos también en articulosOriginal
-                  const originalIndex = articulosOriginal.findIndex(o => o.codarticulo === art.codarticulo);
-                  if (originalIndex >= 0) {
-                    const originalCopy = [...articulosOriginal];
-                    originalCopy[originalIndex].precio = e.target.value;
-                    setArticulosOriginal(originalCopy);
-                  }
-                }}
-              />
-            </div>
-          ))}
-          {articulosFiltrados.length === 0 && (
-            <div className="text-gray-500 text-sm">
-              No se encontraron artículos con ese filtro.
-            </div>
-          )}
-        </div>
-
-        {/* Botones finales */}
-        <div className="flex justify-end gap-3 border-t pt-4">
-          <button
-            type="button"
-            className="rounded bg-gray-400 px-4 py-2 text-white transition hover:bg-gray-500"
-            onClick={onClose}
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            className="rounded bg-marca-600 px-4 py-2 text-white transition hover:bg-marca-700"
-            onClick={handleCrear}
-          >
-            Crear
-          </button>
-        </div>
+        )}
       </div>
-    </ModalGrande>
+
+      <div className="mt-6 flex flex-wrap items-end justify-between gap-3 border-t border-slate-200 pt-5">
+        <div>
+          <h3 className="font-semibold text-slate-950">Precios</h3>
+          <p className="text-sm text-slate-600">Lo que dejes en blanco queda sin precio; puedes completarlo después.</p>
+        </div>
+        <Buscador valor={busqueda} onCambio={setBusqueda} placeholder="Buscar artículo" className="sm:w-64" />
+      </div>
+
+      {cargando ? (
+        <div className="mt-4 space-y-3">{Array.from({ length: 5 }).map((_, i) => <Esqueleto key={i} className="h-12" />)}</div>
+      ) : visibles.length ? (
+        <ul className="mt-3 divide-y divide-slate-100">
+          {visibles.slice(0, TOPE).map((a) => {
+            const { familia } = nombresFamilia(familias, a);
+            return (
+              <li key={a.codarticulo} className="flex items-center justify-between gap-4 py-2">
+                <CeldaArticulo nombre={a.nombrearticulo} familia={familia} src={urlFoto(a)} detalle={`Código ${codigoVisible(a)}`} />
+                <CampoCifra serie="precio-nuevo" decimales={2} prefijo="S/" etiqueta={`Precio de ${a.nombrearticulo}`} placeholder="0.00" className="w-28 shrink-0 sm:w-32"
+                  valor={precios[a.codarticulo] ?? ''} onCambio={(v) => setPrecios((p) => ({ ...p, [a.codarticulo]: v }))} />
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <Vacio icono={busqueda ? SearchX : PackageOpen} titulo={busqueda ? 'Sin coincidencias' : 'Aún no hay artículos'} detalle={busqueda ? 'Prueba con otra palabra.' : 'Crea primero tus artículos y vuelve para ponerles precio.'} className="py-10" />
+      )}
+      {visibles.length > TOPE && <p className="mt-3 text-sm text-slate-600">Se muestran {TOPE} de {visibles.length}. Usa el buscador para llegar a los demás.</p>}
+    </Modal>
   );
 };
 

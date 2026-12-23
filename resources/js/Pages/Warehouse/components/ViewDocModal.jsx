@@ -1,140 +1,85 @@
-import React from 'react';
-import Modal from '@/Components/ui/Modal'; // o ModalGrande si deseas ancho
-import dayjs from 'dayjs';               // opcional para formatear fechas
+// Documento de almacén completo: quién, cuándo, por qué y qué artículos entraron o salieron.
+import React, { useCallback, useEffect, useState } from 'react';
+import { AvisoError, Boton, Esqueleto, Modal } from '@/Components/kit';
+import { CeldaArticulo, urlFoto } from '@/Pages/ArticuloManage/components/FotoArticulo';
+import { cantidad, codigoVisible, contar, nombresFamilia } from '@/Pages/ArticuloManage/utils/articulo';
+import { fecha, hora, traer } from '@/Pages/Inventario/utils/stock';
+import { CantidadMovida, IconoMovimiento, origenDe, tipoDe } from './TipoMovimiento';
 
-export default function ViewDocModal({ isOpen, onClose, docData }) {
-  if (!isOpen) return null;
+const soles = (v) => `S/ ${Number(v).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-  // Seguridad por si docData no está aún cargado
-  if (!docData) {
-    return (
-      <Modal isOpen={isOpen} onClose={onClose} title="Detalle del Documento">
-        <div className="p-4">Cargando información...</div>
-      </Modal>
-    );
-  }
+const Dato = ({ nombre, children }) => (
+  <div className="min-w-0">
+    <dt className="text-sm text-slate-600">{nombre}</dt>
+    <dd className="mt-0.5 break-words font-medium text-slate-950">{children}</dd>
+  </div>
+);
 
-  // Extraemos campos
-  const {
-    fecha,
-    tipo_movimiento,
-    user,
-    operacion,
-    facturacion_id,
-    venta_id,
-    almacen,
-    detalles
-  } = docData;
+/** @param documento fila de la lista (basta con su id); el detalle se pide al abrir. */
+export default function ViewDocModal({ isOpen, onClose, documento, familias = [] }) {
+  const [doc, setDoc] = useState(null);
+  const [error, setError] = useState('');
+  const id = documento?.id;
 
-  // Formato de fecha
-  const fechaFormateada = fecha 
-    ? dayjs(fecha).format('YYYY-MM-DD HH:mm:ss') 
-    : 'Sin fecha';
+  const cargar = useCallback(async () => {
+    setDoc(null);
+    setError('');
+    try {
+      setDoc(await traer(`/api/warehouse-documents/${id}`, 'No se pudo abrir el documento.'));
+    } catch (e) {
+      setError(e.message);
+    }
+  }, [id]);
+  useEffect(() => { if (isOpen && id) cargar(); }, [isOpen, id, cargar]);
 
-  // Determinar si es compra o venta
-  let docAsociado = 'N/A';
-  if (facturacion_id) {
-    docAsociado = `Compra (Facturación #${facturacion_id})`;
-  } else if (venta_id) {
-    docAsociado = `Venta (#${venta_id})`;
-  }
-
-  // Nombre de la operación
-  const operacionDescripcion = operacion?.descripcion || 'Sin operación';
-
-  // Nombre del usuario
-  const userName = user?.name || 'Desconocido';
-
-  // Nombre de almacén
-  const almacenName = almacen?.nombre || 'Sin Almacén';
+  const base = doc?.id === id ? doc : documento;
+  const detalles = doc?.detalles ?? [];
+  const total = detalles.reduce((s, d) => s + Number(d.cantidad) * Number(d.precio_unitario), 0);
+  const origen = origenDe(base);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Detalle del Documento de Almacén">
-      <div className="p-4 space-y-4">
-        
-        {/* Info principal */}
-        <div className="bg-gray-50 p-4 rounded">
-          <h3 className="font-semibold text-lg mb-2">Información del Documento</h3>
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <label className="font-medium text-gray-600">Fecha:</label>
-              <p>{fechaFormateada}</p>
-            </div>
-            <div>
-              <label className="font-medium text-gray-600">Tipo Movimiento:</label>
-              {tipo_movimiento === 'INGRESO' ? (
-                <span className="text-green-600 font-bold">{tipo_movimiento}</span>
-              ) : tipo_movimiento === 'SALIDA' ? (
-                <span className="text-red-600 font-bold">{tipo_movimiento}</span>
-              ) : (
-                <span>{tipo_movimiento}</span>
-              )}
-            </div>
-
-            <div>
-              <label className="font-medium text-gray-600">Operación:</label>
-              <p>{operacionDescripcion}</p>
-            </div>
-            <div>
-              <label className="font-medium text-gray-600">Usuario:</label>
-              <p>{userName}</p>
-            </div>
-
-            <div>
-              <label className="font-medium text-gray-600">Documento Asociado:</label>
-              <p>{docAsociado}</p>
-            </div>
-            <div>
-              <label className="font-medium text-gray-600">Almacén:</label>
-              <p>{almacenName}</p>
+    <Modal abierto={isOpen} onCerrar={onClose} titulo="Documento de almacén" pie={<Boton onClick={onClose}>Cerrar</Boton>}>
+      {base && (
+        <>
+          <div className="flex items-center gap-4">
+            <IconoMovimiento tipo={base.tipo_movimiento} className="h-14 w-14 rounded-tarjeta" />
+            <div className="min-w-0">
+              <h3 className="text-xl font-bold leading-snug tracking-tight text-slate-950">{tipoDe(base.tipo_movimiento).nombre}{base.operacion?.descripcion && ` por ${base.operacion.descripcion.toLowerCase()}`}</h3>
+              <p className="text-slate-600">Documento n.º {base.id}</p>
             </div>
           </div>
-        </div>
-
-        {/* Detalles */}
-        <div className="bg-gray-50 p-4 rounded">
-          <h3 className="font-semibold text-lg mb-2">Detalles</h3>
-          {(!detalles || detalles.length === 0) ? (
-            <p className="text-gray-500">No hay detalles.</p>
+          {error ? <AvisoError onReintentar={cargar} className="mt-5">{error}</AvisoError> : !doc ? (
+            <div className="mt-5 space-y-3" role="status" aria-label="Cargando"><Esqueleto className="h-14" /><Esqueleto className="h-12" /><Esqueleto className="h-12" /></div>
           ) : (
-            <table className="min-w-full text-sm">
-              <thead className="bg-gray-200">
-                <tr>
-                  <th className="px-3 py-2 text-left">Cód. Artículo</th>
-                  <th className="px-3 py-2 text-left">Nombre</th>
-                  <th className="px-3 py-2 text-right">Cantidad</th>
-                  <th className="px-3 py-2 text-right">Precio Unit.</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detalles.map((item, idx) => {
-                  const nombreArt = item.articulo?.nombrearticulo || `Art #${item.cod_articulo}`;
-                  return (
-                    <tr key={idx} className="border-b">
-                      <td className="px-3 py-2">{item.cod_articulo}</td>
-                      <td className="px-3 py-2">{nombreArt}</td>
-                      <td className="px-3 py-2 text-right">{parseFloat(item.cantidad).toFixed(2)}</td>
-                      <td className="px-3 py-2 text-right">
-                        S/ {parseFloat(item.precio_unitario).toFixed(2)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <>
+              <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-slate-200 pt-5">
+                <Dato nombre="Fecha">{fecha(doc.fecha)}, <span className="whitespace-nowrap">{hora(doc.fecha)}</span></Dato>
+                <Dato nombre="Almacén"><span className="inline-block first-letter:uppercase">{doc.almacen?.nombre ?? 'Sin almacén'}</span></Dato>
+                <Dato nombre="Registrado por">{doc.user?.name ?? 'Sin usuario'}</Dato>
+                {origen && <Dato nombre="Viene de">{origen}</Dato>}
+              </dl>
+              <h4 className="mt-6 border-t border-slate-200 pt-5 font-semibold text-slate-950">{contar(detalles.length, 'artículo')}</h4>
+              <ul className="mt-1 divide-y divide-slate-100">
+                {detalles.map((d) => (
+                  <li key={d.id} className="flex items-center justify-between gap-4 py-2.5">
+                    <CeldaArticulo nombre={d.articulo?.nombrearticulo ?? `Artículo ${d.cod_articulo}`} familia={nombresFamilia(familias, d.articulo).familia} src={urlFoto(d.articulo)} detalle={`Código ${codigoVisible(d.articulo) || d.cod_articulo}`} />
+                    <div className="shrink-0 text-right">
+                      <CantidadMovida tipo={doc.tipo_movimiento} valor={d.cantidad} className="text-lg" />
+                      <p className="text-sm text-slate-600">{Number(d.precio_unitario) > 0 ? <>× {soles(d.precio_unitario)}</> : 'Sin precio'}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {total > 0 && (
+                <p className="mt-2 flex items-baseline justify-between gap-4 border-t border-slate-200 pt-4 text-slate-600">
+                  <span>{cantidad(detalles.reduce((s, d) => s + Number(d.cantidad), 0))} en total</span>
+                  <span className="text-lg font-bold tabular-nums text-slate-950">{soles(total)}</span>
+                </p>
+              )}
+            </>
           )}
-        </div>
-
-        {/* Botón Cerrar */}
-        <div className="flex justify-end">
-          <button
-            onClick={onClose}
-            className="bg-gray-200 hover:bg-gray-300 text-black px-4 py-2 rounded"
-          >
-            Cerrar
-          </button>
-        </div>
-      </div>
+        </>
+      )}
     </Modal>
   );
 }

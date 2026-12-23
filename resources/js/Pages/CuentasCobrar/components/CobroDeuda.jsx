@@ -1,20 +1,16 @@
 // Cobra una deuda, completa o en parte. El dinero entra al turno de quien cobra.
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from '@inertiajs/react';
-import { CheckCircle2, Printer } from 'lucide-react';
-import Modal from '@/Components/ui/Modal';
+import { CheckCircle2, LockKeyhole, Printer } from 'lucide-react';
+import { AvisoError, Boton, Campo, Modal, TextoError, claseInput, foco } from '@/Components/kit';
 import { cn } from '@/lib/utils';
-import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/ArticuloForm';
-import { AvisoError, Boton, FORMULARIO, InputMonto, TextoError, claseBoton, claseInput } from '@/Pages/Caja/components/comunes';
+import { InputMonto } from '@/Pages/Caja/components/comunes';
 import { conMouse, escribirMonto, leerMonto, pedir, redondear } from '@/Pages/Caja/utils/caja';
 import { nuevaClave } from '@/Pages/Pos/utils/pos';
 import { formatoSoles } from '@/Pages/Ventas/utils/venta';
 
 export const imprimirRecibo = (id) => window.open(`/cuentas-cobrar/cobranzas/${id}/imprimir`);
 
-const foco = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-500 focus-visible:ring-offset-2';
-
-const CobroDeuda = ({ deuda, formas, turnoAbierto, onClose, onCobrado }) => {
+const CobroDeuda = ({ deuda: actual, formas, turnoAbierto, onClose, onCobrado }) => {
   const [monto, setMonto] = useState('');
   const [forma, setForma] = useState(null);
   const [referencia, setReferencia] = useState('');
@@ -23,7 +19,12 @@ const CobroDeuda = ({ deuda, formas, turnoAbierto, onClose, onCobrado }) => {
   const [hecho, setHecho] = useState(null);
   const enviando = useRef(false);
   const clave = useRef(null);
-  const id = deuda?.cuenta.id;
+  // Al cerrar se conserva la última deuda mientras la ventana termina de salir.
+  const ultima = useRef(null);
+  if (actual) ultima.current = actual;
+  const deuda = ultima.current;
+  const abierto = Boolean(actual);
+  const id = actual?.cuenta.id;
   const saldo = deuda?.cuenta.saldo ?? 0;
 
   // Una clave por apertura: si se corta la conexión y se reintenta, no se cobra dos veces.
@@ -68,70 +69,55 @@ const CobroDeuda = ({ deuda, formas, turnoAbierto, onClose, onCobrado }) => {
       : { turno: r.errores.turno, general: r.errores.turno ? undefined : Object.values(r.errores)[0] || r.mensaje, reintentar: r.status === 0 });
   };
 
+  const sinTurno = !hecho && (!turnoAbierto || Boolean(errores.turno));
+
   const cuerpo = () => {
     if (!deuda) return null;
     if (hecho) {
       return (
-        <div className="p-1" aria-live="polite">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="h-7 w-7 shrink-0 text-green-700" aria-hidden="true" />
-            <p className="text-xl font-bold text-slate-950">Cobraste {formatoSoles(hecho.cobranza.monto)}</p>
-          </div>
-          <p className="mt-1 text-base text-slate-600">
+        <div className="py-4 text-center" aria-live="polite">
+          <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-acento-50 text-acento-700"><CheckCircle2 className="h-8 w-8" aria-hidden="true" /></span>
+          <p className="mt-4 text-2xl font-bold tracking-tight tabular-nums text-slate-950">Cobraste {formatoSoles(hecho.cobranza.monto)}</p>
+          <p className="mx-auto mt-1 max-w-md text-slate-600">
             {deuda.cliente.nombre}, venta {hecho.cuenta.comprobante}. {hecho.cuenta.saldo > 0 ? <>Le queda por pagar <strong className="tabular-nums text-slate-950">{formatoSoles(hecho.cuenta.saldo)}</strong>.</> : 'Esa venta quedó pagada.'}
           </p>
-          <div className="mt-6 grid gap-2 sm:grid-cols-2">
-            <Boton icono={Printer} onClick={() => imprimirRecibo(hecho.cobranza.id)}>Imprimir recibo</Boton>
-            <Boton variante="primario" onClick={onClose}>Listo</Boton>
-          </div>
         </div>
       );
     }
-    if (!turnoAbierto || errores.turno) {
+    if (sinTurno) {
       return (
-        <div className="p-1">
-          <p className="text-lg font-semibold text-slate-950">Primero abre tu turno de caja</p>
-          <p className="mt-1 text-base text-slate-600">Lo que cobres entra a tu caja y se cuenta en el cierre, así que necesitas un turno abierto.</p>
-          <div className="mt-6 flex flex-wrap justify-end gap-2">
-            <Boton onClick={onClose}>Cancelar</Boton>
-            <Link href="/caja" className={claseBoton('primario')}>Ir a abrir mi caja</Link>
-          </div>
+        <div className="flex items-start gap-4">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-800"><LockKeyhole className="h-5 w-5" aria-hidden="true" /></span>
+          <p className="pt-0.5 text-slate-700">Lo que cobres entra a tu caja y se cuenta en el cierre, así que necesitas un turno abierto.</p>
         </div>
       );
     }
     return (
-      <form onSubmit={cobrar} noValidate className={cn('space-y-5 p-1', FORMULARIO)}>
-        <div>
-          <p className="break-words text-lg font-semibold text-slate-950">{deuda.cliente.nombre}</p>
-          <p className="text-base text-slate-600">Venta {deuda.cuenta.comprobante}. Debe <strong className="tabular-nums text-slate-950">{formatoSoles(saldo)}</strong></p>
+      <form id="form-cobro" onSubmit={cobrar} noValidate className="space-y-5">
+        <div className="flex items-baseline justify-between gap-4 rounded-tarjeta bg-slate-100 px-4 py-3">
+          <span className="text-slate-600">Debe de esta venta</span>
+          <strong className="whitespace-nowrap text-xl font-bold tabular-nums text-slate-950">{formatoSoles(saldo)}</strong>
         </div>
 
         <div>
-          <label className="block">
-            <span className="font-medium text-slate-700">¿Cuánto te paga?</span>
+          <Campo etiqueta="¿Cuánto te paga?" error={errores.monto}>
             <InputMonto grande valor={monto} error={errores.monto} autoFocus={conMouse()} onFocus={(e) => e.target.select()}
               onCambio={(v) => { setMonto(v); setErrores((p) => ({ ...p, monto: undefined })); }} />
-          </label>
-          <TextoError>{errores.monto}</TextoError>
-          <div className="mt-1 flex min-h-[44px] flex-wrap items-center justify-between gap-x-4">
-            <p className={cn('text-[15px]', pasado ? 'text-red-700' : 'text-slate-600')} aria-live="polite">
+          </Campo>
+          <div className="mt-1 flex min-h-[40px] flex-wrap items-center justify-between gap-x-4">
+            <p className={cn('text-sm', pasado ? 'font-medium text-red-700' : 'text-slate-600')} aria-live="polite">
               {valor ? (pasado ? `Es más de lo que debe (${formatoSoles(saldo)}).` : queda === 0 ? 'Paga todo lo que debe.' : `Le quedará por pagar ${formatoSoles(queda)}.`) : 'Puede pagar todo o una parte.'}
             </p>
-            {valor !== saldo && (
-              <button type="button" onClick={() => { setMonto(escribirMonto(saldo)); setErrores((p) => ({ ...p, monto: undefined })); }}
-                className={cn('min-h-[44px] rounded px-1 text-[15px] font-semibold text-marca-700 hover:underline', foco)}>
-                Paga todo
-              </button>
-            )}
+            {valor !== saldo && <Boton tamano="sm" variante="suave" className="-mr-3 text-marca-700" onClick={() => { setMonto(escribirMonto(saldo)); setErrores((p) => ({ ...p, monto: undefined })); }}>Paga todo</Boton>}
           </div>
         </div>
 
         <div>
-          <p className="text-[15px] font-medium text-slate-700">¿Cómo te paga?</p>
-          <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Forma de pago">
+          <p className="text-sm font-medium text-slate-800">¿Cómo te paga?</p>
+          <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Forma de pago">
             {formas.map((f) => (
               <button key={f.id} type="button" role="radio" aria-checked={f.id === forma} onClick={() => { setForma(f.id); setErrores((p) => ({ ...p, forma: undefined })); }}
-                className={cn('min-h-[48px] rounded-lg border px-2 text-[15px] font-semibold transition-colors duration-150', foco,
+                className={cn('min-h-[46px] rounded-control border px-2 font-semibold transition-colors duration-150', foco,
                   f.id === forma ? 'border-marca-600 bg-marca-50 text-marca-900' : 'border-slate-300 text-slate-700 hover:bg-slate-50')}>
                 {f.descripcion}
               </button>
@@ -141,22 +127,38 @@ const CobroDeuda = ({ deuda, formas, turnoAbierto, onClose, onCobrado }) => {
         </div>
 
         {elegida && !elegida.efectivo && (
-          <Campo label="Número de operación" error={errores.referencia} ayuda="Opcional. Sirve para ubicar el pago después.">
+          <Campo etiqueta="Número de operación" opcional error={errores.referencia} ayuda="Sirve para ubicar el pago después.">
             <input type="text" maxLength={50} value={referencia} autoComplete="off" className={claseInput(errores.referencia)}
               onChange={(e) => { setReferencia(e.target.value); setErrores((p) => ({ ...p, referencia: undefined })); }} />
           </Campo>
         )}
 
         <AvisoError>{errores.general && `${errores.general}${errores.reintentar ? ' Puedes tocar Cobrar otra vez: no se cobrará dos veces.' : ''}`}</AvisoError>
-        <div className="pie">
-          <PieFormulario onCancelar={onClose} onGuardar={cobrar} guardando={guardando} textoGuardar={valor ? `Cobrar ${formatoSoles(valor)}` : 'Cobrar'} />
-        </div>
       </form>
     );
   };
 
+  const pie = hecho ? (
+    <>
+      <Boton icono={Printer} onClick={() => imprimirRecibo(hecho.cobranza.id)}>Imprimir recibo</Boton>
+      <Boton variante="primario" onClick={onClose}>Listo</Boton>
+    </>
+  ) : sinTurno ? (
+    <>
+      <Boton onClick={onClose}>Cancelar</Boton>
+      <Boton variante="primario" href="/caja">Ir a abrir mi caja</Boton>
+    </>
+  ) : (
+    <>
+      <Boton onClick={onClose} disabled={guardando}>Cancelar</Boton>
+      <Boton type="submit" form="form-cobro" variante="cobrar" cargando={guardando}>{guardando ? 'Cobrando' : valor ? `Cobrar ${formatoSoles(valor)}` : 'Cobrar'}</Boton>
+    </>
+  );
+
   return (
-    <Modal isOpen={Boolean(deuda)} onClose={guardando ? () => {} : onClose} title={hecho ? 'Cobro registrado' : 'Cobrar deuda'}>
+    <Modal abierto={abierto} onCerrar={onClose} bloqueado={guardando} ancho={sinTurno ? 'sm' : 'md'} pie={pie}
+      titulo={hecho ? 'Cobro registrado' : sinTurno ? 'Primero abre tu turno de caja' : 'Cobrar deuda'}
+      detalle={!hecho && deuda ? `${deuda.cliente.nombre}, venta ${deuda.cuenta.comprobante}` : undefined}>
       {cuerpo()}
     </Modal>
   );

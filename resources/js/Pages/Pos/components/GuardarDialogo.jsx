@@ -47,7 +47,7 @@ const GuardarDialogo = ({ tipo, guardada, nombreInicial, total, hoy, onGuardar, 
       <form onSubmit={guardar} noValidate className="space-y-5 p-5">
         <p className="flex items-baseline justify-between gap-3">
           <span className="text-base font-semibold text-slate-700">Total</span>
-          <span className="text-3xl font-extrabold tabular-nums tracking-tight text-slate-950">{formatoSoles(total)}</span>
+          <span className="font-precio text-4xl font-extrabold tabular-nums tracking-tight text-slate-950">{formatoSoles(total)}</span>
         </p>
         <label className="block">
           <span className="text-base font-semibold text-slate-900">{cotiza ? 'Cliente' : 'Nombre para reconocerla'}</span>

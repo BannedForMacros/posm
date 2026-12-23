@@ -14,13 +14,13 @@ export const limpiarCodBarra = (valor) =>
   String(valor ?? '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 50);
 
 /**
- * Cantidad no negativa con hasta 4 decimales. No deja escribir "-", "e" ni "+":
+ * Cantidad no negativa con hasta `decimales` decimales. No deja escribir "-", "e" ni "+":
  * cualquier carácter que no sea dígito o punto se descarta mientras se escribe.
  */
-export const limpiarCantidad = (valor) => {
+export const limpiarCantidad = (valor, decimales = 4) => {
   let v = String(valor ?? '').replace(',', '.').replace(/[^0-9.]/g, '');
   const [entero, ...resto] = v.split('.');
-  if (resto.length) v = `${entero}.${resto.join('').slice(0, 4)}`;
+  if (resto.length) v = `${entero}.${resto.join('').slice(0, decimales)}`;
   return v.slice(0, 12);
 };
 
@@ -237,3 +237,13 @@ export const etiquetaUnidad = (u) => {
   const nombre = String(u.unidad ?? '');
   return `${nombre.charAt(0).toUpperCase()}${nombre.slice(1)} (${u.siglasunat})`;
 };
+
+/** Unidad de un artículo dentro del catálogo (por defecto, "unidad"). */
+export const unidadDe = (unidades, codunidad) => unidades.find((u) => Number(u.codunidad) === Number(codunidad ?? 1));
+
+/** 1234.5 → "1,234.5"; null → "". Hasta 4 decimales, sin ceros de relleno. */
+export const cantidad = (v) =>
+  (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? '' : Number(v).toLocaleString('es-PE', { maximumFractionDigits: 4 }));
+
+/** 1 → "1 artículo"; 3 → "3 artículos". */
+export const contar = (n, uno, varios = `${uno}s`) => `${Number(n).toLocaleString('es-PE')} ${Number(n) === 1 ? uno : varios}`;

@@ -1,55 +1,18 @@
-import InputError from '@/Components/InputError';
-import InputLabel from '@/Components/InputLabel';
-import PrimaryButton from '@/Components/PrimaryButton';
-import TextInput from '@/Components/TextInput';
+import React from 'react';
 import GuestLayout from '@/Layouts/GuestLayout';
-import { Head, useForm } from '@inertiajs/react';
+import { Boton } from '@/Components/kit';
+import CampoClave from './components/CampoClave';
+import useFormulario from './components/useFormulario';
 
 export default function ConfirmPassword() {
-    const { data, setData, post, processing, errors, reset } = useForm({
-        password: '',
-    });
-
-    const submit = (e) => {
-        e.preventDefault();
-
-        post(route('password.confirm'), {
-            onFinish: () => reset('password'),
-        });
-    };
-
-    return (
-        <GuestLayout>
-            <Head title="Confirm Password" />
-
-            <div className="mb-4 text-sm text-gray-600">
-                This is a secure area of the application. Please confirm your
-                password before continuing.
-            </div>
-
-            <form onSubmit={submit}>
-                <div className="mt-4">
-                    <InputLabel htmlFor="password" value="Password" />
-
-                    <TextInput
-                        id="password"
-                        type="password"
-                        name="password"
-                        value={data.password}
-                        className="mt-1 block w-full"
-                        isFocused={true}
-                        onChange={(e) => setData('password', e.target.value)}
-                    />
-
-                    <InputError message={errors.password} className="mt-2" />
-                </div>
-
-                <div className="mt-4 flex items-center justify-end">
-                    <PrimaryButton className="ms-4" disabled={processing}>
-                        Confirm
-                    </PrimaryButton>
-                </div>
-            </form>
-        </GuestLayout>
-    );
+  const { data, setData, post, processing, errors, reset } = useFormulario({ password: '' });
+  const enviar = (e) => { e.preventDefault(); post(route('password.confirm'), { onFinish: () => reset('password') }); };
+  return (
+    <GuestLayout titulo="Confirma que eres tú" pestana="Confirmar contraseña" detalle="Esta parte es delicada. Escribe tu contraseña para continuar.">
+      <form onSubmit={enviar} className="space-y-5">
+        <CampoClave name="password" value={data.password} autoComplete="current-password" autoFocus error={errors.password} alto="h-12" onChange={(e) => setData('password', e.target.value)} />
+        <Boton type="submit" variante="primario" tamano="lg" cargando={processing} className="w-full">Continuar</Boton>
+      </form>
+    </GuestLayout>
+  );
 }

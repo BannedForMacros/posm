@@ -1,7 +1,7 @@
 // Modal de crear/editar artículo con validación inline (navegador + servidor).
-import React, { useEffect, useRef, useState } from 'react';
-import Modal from '@/Components/ui/Modal';
-import ArticuloForm, { PieFormulario } from './ArticuloForm';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { Aviso, AvisoError, Boton, Modal } from '@/Components/kit';
+import ArticuloForm from './ArticuloForm';
 import CampoFoto, { enviarFoto, reducirFoto, urlFoto } from './FotoArticulo';
 import { guardarArticulo, obtenerCodigoSugerido, useUnidadesMedida, validarArticulo } from '../utils/articulo';
 
@@ -34,6 +34,7 @@ const aFormulario = (art) => ({
  */
 const ArticuloModal = ({ isOpen, onClose, articulo = null, inicial = null, familias, cargandoFamilias, onGuardado }) => {
   const editando = Boolean(articulo);
+  const idForm = useId();
   const [valores, setValores] = useState(VACIO);
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
@@ -149,9 +150,12 @@ const ArticuloModal = ({ isOpen, onClose, articulo = null, inicial = null, famil
     else onClose?.();
   };
 
+  const familia = familias?.find((f) => f.codfamilia === valores.codfamilia)?.familia ?? '';
   const campoFoto = (
     <CampoFoto
       src={fotoVisible}
+      nombre={valores.nombrearticulo}
+      familia={familia}
       onElegir={elegirFoto}
       onQuitar={alQuitarFoto}
       procesando={procesandoFoto}
@@ -161,63 +165,51 @@ const ArticuloModal = ({ isOpen, onClose, articulo = null, inicial = null, famil
   );
 
   return (
-    <Modal isOpen={isOpen} onClose={cerrar} title={editando ? 'Editar artículo' : 'Nuevo artículo'}>
+    <Modal
+      abierto={isOpen}
+      onCerrar={cerrar}
+      bloqueado={guardando}
+      ancho={guardado ? 'md' : 'lg'}
+      titulo={editando ? 'Editar artículo' : 'Nuevo artículo'}
+      pie={guardado ? (
+        <>
+          <Boton onClick={terminarSinFoto} disabled={guardando}>{editando ? 'Cerrar sin cambiar la foto' : 'Continuar sin foto'}</Boton>
+          <Boton variante="primario" onClick={guardar} cargando={guardando} disabled={procesandoFoto || !(fotoNueva || quitarFoto)}>Reintentar la foto</Boton>
+        </>
+      ) : (
+        <>
+          <Boton onClick={cerrar} disabled={guardando}>Cancelar</Boton>
+          <Boton type="submit" form={idForm} variante="primario" cargando={guardando} disabled={procesandoFoto}>{editando ? 'Guardar cambios' : 'Crear artículo'}</Boton>
+        </>
+      )}
+    >
       {guardado ? (
-        <div className="p-1">
-          <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="alert">
-            <p className="font-semibold">
-              {editando ? 'Los cambios del artículo se guardaron' : 'El artículo se creó'}, pero la foto no se pudo{' '}
-              {guardado.fallo}.
-            </p>
+        <div className="space-y-5">
+          <Aviso tono="alerta">
+            <p className="font-semibold">{editando ? 'Los cambios se guardaron' : 'El artículo se creó'}, pero la foto no se pudo {guardado.fallo}.</p>
             <p>Puedes reintentar solo la foto{editando ? '.' : ': el artículo no se creará de nuevo.'}</p>
-          </div>
-          {campoFoto}
-          <div className="mt-6 flex justify-end gap-3 border-t pt-4">
-            <button
-              type="button"
-              onClick={terminarSinFoto}
-              disabled={guardando}
-              className="h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50 disabled:opacity-60"
-            >
-              {editando ? 'Cerrar sin cambiar la foto' : 'Continuar sin foto'}
-            </button>
-            <button
-              type="button"
-              onClick={guardar}
-              disabled={guardando || procesandoFoto || !(fotoNueva || quitarFoto)}
-              className="h-10 rounded-lg bg-marca-600 px-5 text-sm font-semibold text-white shadow-sm transition-[background-color,transform] duration-150 ease-out hover:bg-marca-700 active:scale-[0.98] disabled:opacity-60"
-            >
-              {guardando ? 'Enviando…' : 'Reintentar foto'}
-            </button>
-          </div>
+          </Aviso>
+          <div className="sm:mx-auto sm:w-48">{campoFoto}</div>
         </div>
       ) : (
-        <form onSubmit={guardar} noValidate className="p-1">
-          {errorGeneral && (
-            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-              {errorGeneral}
-            </div>
-          )}
-          {campoFoto}
-          <ArticuloForm
-            valores={valores}
-            onCambio={onCambio}
-            errores={errores}
-            familias={familias}
-            unidades={unidades}
-            cargandoUnidades={cargandoUnidades}
-            errorUnidades={errorUnidades}
-            onReintentarUnidades={() => recargarUnidades(true)}
-            cargandoFamilias={cargandoFamilias}
-            codigoSugerido={sugerido}
-            modo={editando ? 'editar' : 'crear'}
-          />
-          <PieFormulario
-            onCancelar={cerrar}
-            onGuardar={guardar}
-            guardando={guardando}
-            textoGuardar={editando ? 'Guardar cambios' : 'Crear artículo'}
-          />
+        <form id={idForm} onSubmit={guardar} noValidate className="space-y-5">
+          {errorGeneral && <AvisoError>{errorGeneral}</AvisoError>}
+          <div className="grid gap-6 sm:grid-cols-[168px_minmax(0,1fr)]">
+            {campoFoto}
+            <ArticuloForm
+              valores={valores}
+              onCambio={onCambio}
+              errores={errores}
+              familias={familias}
+              unidades={unidades}
+              cargandoUnidades={cargandoUnidades}
+              errorUnidades={errorUnidades}
+              onReintentarUnidades={() => recargarUnidades(true)}
+              cargandoFamilias={cargandoFamilias}
+              codigoSugerido={sugerido}
+              modo={editando ? 'editar' : 'crear'}
+            />
+          </div>
         </form>
       )}
     </Modal>

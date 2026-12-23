@@ -27,11 +27,11 @@ class EmpresaController extends Controller
         $empresas = Empresa::query()
             ->withCount(['users', 'sucursales'])
             ->when($filters['search'] !== '', function ($query) use ($filters) {
-                $search = '%'.$filters['search'].'%';
+                $search = '%'.mb_strtolower($filters['search']).'%';
                 $query->where(function ($query) use ($search) {
-                    $query->where('ruc', 'like', $search)
-                        ->orWhere('razon_social', 'like', $search)
-                        ->orWhere('nombre_comercial', 'like', $search);
+                    $query->whereRaw('LOWER(ruc) LIKE ?', [$search])
+                        ->orWhereRaw('LOWER(razon_social) LIKE ?', [$search])
+                        ->orWhereRaw('LOWER(nombre_comercial) LIKE ?', [$search]);
                 });
             })
             ->when($filters['estado'] === 'activas', fn ($query) => $query->where('estado', true))

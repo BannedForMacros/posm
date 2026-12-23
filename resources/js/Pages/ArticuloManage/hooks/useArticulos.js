@@ -1,6 +1,6 @@
 // useArticulos.js — listado y baja de artículos de la empresa activa.
 import { useCallback, useEffect, useState } from 'react';
-import Swal from 'sweetalert2';
+import { confirmar, toast } from '@/Components/kit';
 
 export const useArticulos = () => {
   const [articulos, setArticulos] = useState([]);
@@ -22,18 +22,12 @@ export const useArticulos = () => {
   }, []);
 
   const eliminarArticulo = async (articulo) => {
-    const { isConfirmed } = await Swal.fire({
-      title: '¿Eliminar artículo?',
-      html: `Se dará de baja <b>${String(articulo.nombrearticulo ?? '').replace(/</g, '&lt;')}</b>.`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#dc2626',
-      cancelButtonColor: '#6b7280',
-      confirmButtonText: 'Sí, eliminar',
-      cancelButtonText: 'Cancelar',
-      focusCancel: true,
+    const si = await confirmar({
+      titulo: '¿Eliminar el artículo?',
+      texto: `${articulo.nombrearticulo} dejará de aparecer en esta lista y al vender. Las ventas ya hechas no cambian.`,
+      confirmar: 'Eliminar artículo',
     });
-    if (!isConfirmed) return;
+    if (!si) return false;
 
     try {
       const response = await fetch(`/api/articulos-manage/${articulo.codarticulo}`, {
@@ -44,8 +38,10 @@ export const useArticulos = () => {
       if (!response.ok) throw new Error(data.message || 'No se pudo eliminar el artículo.');
       setArticulos((prev) => prev.filter((a) => a.codarticulo !== articulo.codarticulo));
       toast('Artículo eliminado');
+      return true;
     } catch (err) {
-      Swal.fire('Error', err.message, 'error');
+      toast(err.message, 'error');
+      return false;
     }
   };
 
@@ -55,6 +51,3 @@ export const useArticulos = () => {
 
   return { articulos, loading, error, fetchArticulos, eliminarArticulo };
 };
-
-export const toast = (title, icon = 'success') =>
-  Swal.fire({ toast: true, position: 'top-end', icon, title, showConfirmButton: false, timer: 2200, timerProgressBar: true });

@@ -9,7 +9,7 @@ const ANCHOS = { sm: 'sm:max-w-md', md: 'sm:max-w-xl', lg: 'sm:max-w-3xl', xl: '
 
 /** `pie` queda fijo abajo. `bloqueado` impide cerrar mientras se guarda. */
 const Modal = ({ abierto, onCerrar, titulo, detalle, ancho = 'md', pie, bloqueado = false, sinRelleno = false, children, initialFocus }) => (
-  <Dialog open={Boolean(abierto)} onClose={() => !bloqueado && onCerrar()} initialFocus={initialFocus} className="relative z-[100]">
+  <Dialog open={Boolean(abierto)} onClose={() => !bloqueado && onCerrar()} initialFocus={initialFocus} className="relative z-[950]">
     <DialogBackdrop transition className="fixed inset-0 bg-tinta-950/55 transition-opacity duration-200 ease-out data-[closed]:opacity-0" />
     <div className="fixed inset-0 flex items-end justify-center sm:items-center sm:p-6">
       <DialogPanel transition className={cn(

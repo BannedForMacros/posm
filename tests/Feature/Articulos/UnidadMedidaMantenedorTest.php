@@ -96,7 +96,7 @@ class UnidadMedidaMantenedorTest extends TestCase
 
         $this->actingAs($this->user)->deleteJson("/api/unidades-medida/{$id}")
             ->assertUnprocessable()
-            ->assertJsonPath('message', fn ($m) => str_contains($m, '1 artículo'));
+            ->assertJsonPath('message', fn ($m) => str_contains($m, 'un artículo'));
 
         DB::table('articulos')->update(['codunidad' => 1]);
         $this->actingAs($this->user)->deleteJson("/api/unidades-medida/{$id}")->assertOk();

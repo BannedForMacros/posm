@@ -1,395 +1,151 @@
-import React, { useState, useEffect } from 'react';
-import MainLayout from '@/Layouts/MainLayout';
-import DataTable from 'react-data-table-component';
-import IconButton from '@/Components/ui/IconButton';
-import { Eye, Search } from 'lucide-react';
+// Stock: primero lo que falta reponer. Cada artículo abre la historia de sus movimientos.
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2, CircleSlash, History, Layers, PackageOpen, TriangleAlert } from 'lucide-react';
+import { AvisoError, Boton, BotonIcono, Buscador, Esqueleto, Insignia, ListaConTabla, Modal, Pagina, Selector, Vacio } from '@/Components/kit';
+import { claseTarjeta, foco } from '@/Components/kit/base';
+import { cn } from '@/lib/utils';
+import { CeldaArticulo, urlFoto } from '@/Pages/ArticuloManage/components/FotoArticulo';
+import TablaLista, { columnaAcciones, useTablaAncha } from '@/Pages/ArticuloManage/components/TablaLista';
+import { cantidad, codigoVisible, coincideArticulo, contar, nombresFamilia, unidadDe, useFamiliasCatalogo, useUnidadesMedida } from '@/Pages/ArticuloManage/utils/articulo';
+import Kardex from '@/Pages/Warehouse/components/Kardex';
+import ViewDocModal from '@/Pages/Warehouse/components/ViewDocModal';
+import { useAlmacenes, useStock } from './hooks/useStock';
+import { NIVELES } from './utils/stock';
 
-// Ajusta la ruta si tu ModalMediano está en otro lugar
-import ModalMediano from '@/Components/ui/ModalMediano';
+const VISTAS = [
+  { clave: 'agotado', nombre: 'Agotados', nota: 'No queda nada', icono: CircleSlash, color: 'bg-red-50 text-red-700' },
+  { clave: 'bajo', nombre: 'Por agotarse', nota: 'Llegaron a su mínimo', icono: TriangleAlert, color: 'bg-amber-50 text-amber-800' },
+  { clave: 'bien', nombre: 'Disponibles', nota: 'Con stock suficiente', icono: CheckCircle2, color: 'bg-emerald-50 text-emerald-700' },
+  { clave: '', nombre: 'Todos', nota: 'Ver la lista completa', icono: Layers, color: 'bg-slate-100 text-slate-700' },
+];
+
+/** Resumen que además filtra: tocar "Agotados" deja solo los agotados. */
+const Resumen = ({ cuentas, valor, onCambio, cargando }) => (
+  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" role="group" aria-label="Filtrar por estado del stock">
+    {VISTAS.map(({ clave, nombre, nota, icono: Icono, color }) => (
+      <button key={nombre} type="button" aria-pressed={valor === clave} onClick={() => onCambio(clave)}
+        className={cn(claseTarjeta, 'flex items-center gap-3 px-4 py-3.5 text-left transition-[border-color,box-shadow,background-color] duration-150 hover:border-marca-300 sm:gap-4 sm:px-5',
+          valor === clave && 'border-marca-600 ring-1 ring-marca-600', foco)}>
+        <span className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-lg max-xl:hidden', color)}><Icono className="h-5 w-5" aria-hidden="true" /></span>
+        <span className="min-w-0">
+          <span className="block text-sm font-medium text-slate-700">{nombre}</span>
+          {cargando ? <Esqueleto className="mt-1 h-8 w-12" /> : <span className={cn('block text-2xl font-bold tabular-nums tracking-tight text-slate-950', clave === 'agotado' && cuentas.agotado > 0 && 'text-red-700')}>{cuentas[clave] ?? cuentas.total}</span>}
+          <span className="block text-sm text-slate-600 max-xl:hidden">{nota}</span>
+        </span>
+      </button>
+    ))}
+  </div>
+);
 
 export default function Index() {
-  // Lista de inventario
-  const [inventarios, setInventarios] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const { filas, cargando, error, recargar } = useStock();
+  const { almacenes } = useAlmacenes();
+  const { familias } = useFamiliasCatalogo();
+  const { unidades } = useUnidadesMedida();
+  const ancha = useTablaAncha();
+  const [almacen, setAlmacen] = useState('');
+  const [familia, setFamilia] = useState('');
+  const [busqueda, setBusqueda] = useState('');
+  const [nivel, setNivel] = useState('');
+  const [historia, setHistoria] = useState({ abierta: false, fila: null });
+  const [documento, setDocumento] = useState({ abierto: false, doc: null });
+  const varios = almacenes.length > 1;
 
-  // Lista de almacenes para el selector
-  const [almacenes, setAlmacenes] = useState([]);
+  const alcance = useMemo(
+    // Un artículo eliminado solo interesa si todavía queda algo de él.
+    () => filas.filter((f) => (Number(f.articulo.estado ?? 1) === 1 || Number(f.stock) !== 0) && (!almacen || f.almacen_id === Number(almacen)) && (!familia || f.articulo.codfamilia === familia) && coincideArticulo(f.articulo, busqueda)),
+    [filas, almacen, familia, busqueda]
+  );
+  const cuentas = useMemo(() => alcance.reduce((c, f) => ({ ...c, [f.nivel]: c[f.nivel] + 1 }), { agotado: 0, bajo: 0, bien: 0, total: alcance.length }), [alcance]);
+  // Lo urgente arriba y, a igual urgencia, por nombre.
+  const visibles = useMemo(
+    () => alcance.filter((f) => !nivel || f.nivel === nivel)
+      .sort((a, b) => NIVELES[a.nivel].orden - NIVELES[b.nivel].orden || a.articulo.nombrearticulo.localeCompare(b.articulo.nombrearticulo, 'es', { sensitivity: 'base' })),
+    [alcance, nivel]
+  );
 
-  // Filtros
-  const [almacenId, setAlmacenId] = useState('');
-  const [searchText, setSearchText] = useState('');
+  const unidad = (f) => unidadDe(unidades, f.articulo.codunidad)?.abreviatura ?? '';
+  const abrir = (fila) => setHistoria({ abierta: true, fila });
 
-  // Modal: Ver Movimientos
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedItem, setSelectedItem] = useState(null);
-
-  // Cargar almacenes al montar
-  useEffect(() => {
-    fetchAlmacenes();
-  }, []);
-
-  // Cada vez que cambie almacenId o searchText => cargar inventario
-  useEffect(() => {
-    fetchInventario();
-  }, [almacenId, searchText]);
-
-  async function fetchAlmacenes() {
-    try {
-      const res = await fetch('/api/almacenes');
-      if (!res.ok) throw new Error('Error al obtener almacenes');
-      const data = await res.json();
-      setAlmacenes(data);
-    } catch (error) {
-      console.error('fetchAlmacenes:', error);
-    }
-  }
-
-  // Cargar inventario con ?almacen_id=...&search=...
-  async function fetchInventario() {
-    setLoading(true);
-    try {
-      let url = '/api/inventario?';
-      if (almacenId) url += `almacen_id=${almacenId}&`;
-      if (searchText) url += `search=${encodeURIComponent(searchText)}&`;
-
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Error al obtener inventario');
-      const data = await res.json();
-      setInventarios(data);
-    } catch (error) {
-      console.error('fetchInventario:', error);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  // Columnas de la tabla principal (Inventario)
-  const columns = [
-    {
-      name: 'Almacén',
-      selector: row => row.almacen?.nombre || `Almacén #${row.almacen_id}`,
-      sortable: true,
-      width: '160px'
-    },
+  const columnas = [
     {
       name: 'Artículo',
-      selector: row => row.articulo?.nombrearticulo || `Cód: ${row.cod_articulo}`,
+      selector: (f) => f.articulo.nombrearticulo,
       sortable: true,
-      grow: 2
+      grow: 4,
+      minWidth: '0px',
+      cell: (f) => (
+        <CeldaArticulo nombre={f.articulo.nombrearticulo} familia={nombresFamilia(familias, f.articulo).familia} src={urlFoto(f.articulo)} onAbrir={ancha ? undefined : () => abrir(f)} detalle={`Código ${codigoVisible(f.articulo)}${Number(f.articulo.estado ?? 1) === 1 ? '' : ' · artículo inactivo'}`}>
+          {varios && !ancha && <p className="text-sm text-slate-600 first-letter:uppercase">{f.almacen?.nombre}</p>}
+          {!ancha && f.nivel !== 'bien' && <Insignia tono={NIVELES[f.nivel].tono} className="mt-1.5">{NIVELES[f.nivel].nombre}</Insignia>}
+        </CeldaArticulo>
+      ),
     },
+    { name: 'Familia', selector: (f) => nombresFamilia(familias, f.articulo).familia, sortable: true, grow: 1.5, omit: !ancha, cell: (f) => nombresFamilia(familias, f.articulo).familia || <span className="text-sm text-slate-600">Sin familia</span> },
+    { name: 'Almacén', selector: (f) => f.almacen?.nombre ?? '', sortable: true, grow: 1.5, omit: !varios || !ancha, cell: (f) => <span className="first-letter:uppercase">{f.almacen?.nombre}</span> },
+    { name: 'Estado', selector: (f) => NIVELES[f.nivel].orden, sortable: true, width: '170px', omit: !ancha, cell: (f) => <Insignia tono={NIVELES[f.nivel].tono}>{NIVELES[f.nivel].nombre}</Insignia> },
     {
       name: 'Stock',
-      selector: row => row.stock,
+      selector: (f) => Number(f.stock),
       sortable: true,
-      width: '80px'
-    },
-    {
-      name: 'Acciones',
-      cell: row => (
-        <IconButton
-          icon={Eye}
-          label="Ver Movimientos"
-          variant="info"
-          size="sm"
-          onClick={() => handleOpenMovements(row)}
-        />
+      right: true,
+      width: ancha ? '160px' : '112px',
+      cell: (f) => (
+        <div className="text-right">
+          <p className={cn('whitespace-nowrap text-lg font-bold leading-tight', f.nivel === 'agotado' ? 'text-red-700' : 'text-slate-950')}>{cantidad(f.stock)}<span className="ml-1 text-sm font-medium text-slate-600">{unidad(f)}</span></p>
+          {f.minimo > 0 && <p className="whitespace-nowrap text-sm text-slate-600">mínimo {cantidad(f.minimo)}</p>}
+        </div>
       ),
-      width: '150px'
-    }
+    },
+    ...(ancha ? [columnaAcciones(1, (f) => <BotonIcono icono={History} etiqueta={`Ver movimientos de ${f.articulo.nombrearticulo}`} onClick={() => abrir(f)} />)] : []),
   ];
 
-  // Abrir modal de movimientos
-  const handleOpenMovements = (row) => {
-    setSelectedItem({
-      almacenId: row.almacen_id,
-      codArticulo: row.cod_articulo,
-      nombreArticulo: row.articulo?.nombrearticulo || `Artículo #${row.cod_articulo}`,
-      almacenName: row.almacen?.nombre || `Almacén #${row.almacen_id}`
-    });
-    setIsModalOpen(true);
-  };
-
-  const handleCloseModal = () => {
-    setSelectedItem(null);
-    setIsModalOpen(false);
-  };
-
   return (
-    <MainLayout>
-      <div className="container mx-auto p-6 bg-white shadow-lg rounded-lg">
-        <h1 className="text-2xl font-bold mb-4">Inventario</h1>
+    <Pagina titulo="Stock" descripcion="Lo que tienes hoy en cada almacén. Toca un artículo para ver qué entró y qué salió.">
+      <AvisoError onReintentar={recargar}>{error}</AvisoError>
+      <Resumen cuentas={cuentas} valor={nivel} onCambio={setNivel} cargando={cargando} />
 
-        {/* Filtros */}
-        <div className="flex flex-wrap items-end gap-4 mb-4">
-          {/* Selector de Almacén */}
-          <div className="flex flex-col">
-            <label className="text-sm font-medium text-gray-700">
-              Almacén
-            </label>
-            <select
-              className="border rounded px-2 py-1 w-52"
-              value={almacenId}
-              onChange={e => setAlmacenId(e.target.value)}
-            >
-              <option value="">Todos</option>
-              {almacenes.map(a => (
-                <option key={a.id} value={a.id}>
-                  {a.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Buscador de texto */}
-          <div className="flex flex-col">
-            <label className="text-sm font-medium text-gray-700">
-              Buscar artículo
-            </label>
-            <div className="relative">
-              <Search className="absolute left-2 top-2.5 h-4 w-4 text-gray-500" />
-              <input
-                type="text"
-                className="border rounded pl-8 pr-2 py-1 w-64"
-                placeholder="Nombre del artículo"
-                value={searchText}
-                onChange={e => setSearchText(e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Tabla */}
-        <DataTable
-          columns={columns}
-          data={inventarios}
-          progressPending={loading}
-          progressComponent={<div className="p-4">Cargando inventario...</div>}
-          noDataComponent={<div className="p-4">No hay datos de inventario.</div>}
-          highlightOnHover
-          pointerOnHover
-        />
-
-        {/* Modal de Movimientos */}
-        {isModalOpen && selectedItem && (
-          <MovementsModal
-            isOpen={isModalOpen}
-            onClose={handleCloseModal}
-            almacenId={selectedItem.almacenId}
-            codArticulo={selectedItem.codArticulo}
-            nombreArticulo={selectedItem.nombreArticulo}
-            almacenName={selectedItem.almacenName}
-          />
+      <ListaConTabla
+        resumen={cargando ? null : contar(visibles.length, 'artículo')}
+        filtros={(
+          <>
+            <Buscador valor={busqueda} onCambio={setBusqueda} placeholder="Nombre, código o código de barras" />
+            {varios && (
+              <Selector valor={almacen} onCambio={setAlmacen} aria-label="Almacén" className="min-w-0 max-sm:flex-1">
+                <option value="">Todos los almacenes</option>
+                {almacenes.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+              </Selector>
+            )}
+            <Selector valor={familia} onCambio={setFamilia} aria-label="Familia" className="min-w-0 max-sm:flex-1">
+              <option value="">Todas las familias</option>
+              {familias.map((f) => <option key={f.codfamilia} value={f.codfamilia}>{f.familia}</option>)}
+            </Selector>
+          </>
         )}
-      </div>
-    </MainLayout>
-  );
-}
-
-/**
- * Subcomponente MovementsModal
- * Incorporamos la obtención de "stock inicial"
- * 
- * Usamos size="large" en ModalMediano para forzar mayor ancho (si tu Modal lo soporta).
- */
-function MovementsModal({
-  isOpen,
-  onClose,
-  almacenId,
-  codArticulo,
-  nombreArticulo,
-  almacenName
-}) {
-  const [movements, setMovements] = useState([]);
-  const [loading, setLoading] = useState(false);
-
-  // Stock inicial
-  const [stockInicial, setStockInicial] = useState(null);
-
-  useEffect(() => {
-    if (isOpen && almacenId && codArticulo) {
-      fetchMovements();
-      fetchStockInicial();
-    }
-  }, [isOpen, almacenId, codArticulo]);
-
-  // 1) Cargar movimientos
-  async function fetchMovements() {
-    setLoading(true);
-    try {
-      const url = `/api/warehouse-movements?almacen_id=${almacenId}&product_id=${codArticulo}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Error al obtener movimientos');
-      const data = await res.json();
-      setMovements(data);
-    } catch (error) {
-      console.error('fetchMovements:', error);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  // 2) Cargar stock inicial
-  async function fetchStockInicial() {
-    try {
-      // Ajusta la ruta si tu endpoint es distinto
-      // Ej: /api/inventario-inicial/stock?almacen_id=xx&cod_articulo=yy
-      const url = `/api/inventario-inicial/stock?almacen_id=${almacenId}&cod_articulo=${codArticulo}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Error al obtener stock inicial');
-      const data = await res.json();
-      setStockInicial(parseFloat(data.stock_inicial) || 0);
-    } catch (error) {
-      console.error('fetchStockInicial:', error);
-      setStockInicial(null);
-    }
-  }
-
-  // Columna para mostrar si el movimiento está ligado a una compra (facturación) o a una venta
-  function renderDocumento(row) {
-    const doc = row.warehouse_document;
-    if (!doc) return '-';
-
-    // Si existe facturacion_id => "Compra (#...)"
-    if (doc.facturacion_id) {
-      return `Compra (#${doc.facturacion_id})`;
-    }
-    // Si existe venta_id => "Venta (#...)"
-    if (doc.venta_id) {
-      return `Venta (#${doc.venta_id})`;
-    }
-    // Si no hay ninguno => '-'
-    return '-';
-  }
-
-  // Columnas de la tabla de movimientos
-  const columns = [
-    {
-      name: 'Fecha',
-      width: '160px',
-      cell: row => {
-        const fecha = row.warehouse_document?.fecha;
-        if (!fecha) return '---';
-        const dateObj = new Date(fecha);
-        return dateObj.toLocaleString('es-PE', {
-          dateStyle: 'short',
-          timeStyle: 'short'
-        });
-      }
-    },
-    {
-      name: 'Tipo Mov.',
-      width: '120px',
-      cell: row => {
-        const mov = (row.warehouse_document?.tipo_movimiento || '').toUpperCase();
-        if (mov === 'INGRESO') {
-          return <span className="text-green-600 font-bold">{mov}</span>;
-        } else if (mov === 'SALIDA') {
-          return <span className="text-red-600 font-bold">{mov}</span>;
-        }
-        return <span className="text-gray-600 font-bold">{mov}</span>;
-      }
-    },
-    {
-      name: 'Cantidad',
-      width: '100px',
-      selector: row => parseFloat(row.cantidad).toFixed(2)
-    },
-    {
-      name: 'Documento',
-      width: '180px',
-      cell: row => renderDocumento(row)
-    },
-    {
-      name: 'Operación',
-      selector: row => row.warehouse_document?.operacion?.descripcion || '-',
-      width: '180px'
-    },
-    {
-      name: 'Usuario',
-      selector: row => row.warehouse_document?.user?.name || '-',
-      width: '180px'
-    }
-  ];
-
-  if (!isOpen) return null;
-
-  // Cálculo del stock final
-  // stockFinal = stockInicial + sum(INGRESO) - sum(SALIDA)
-  function calculateStockFinal() {
-    if (stockInicial === null) return null; // si no se cargó
-    let sumIngreso = 0;
-    let sumSalida = 0;
-
-    movements.forEach(m => {
-      const mov = m.warehouse_document?.tipo_movimiento?.toUpperCase() || '';
-      const qty = parseFloat(m.cantidad) || 0;
-      if (mov === 'INGRESO') sumIngreso += qty;
-      if (mov === 'SALIDA') sumSalida += qty;
-    });
-
-    return stockInicial + sumIngreso - sumSalida;
-  }
-  const stockFinal = calculateStockFinal();
-
-  return (
-    <ModalMediano
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Movimientos del Artículo"
-      size="large"  // si tu ModalMediano soporta esta prop para mayor anchura
-    >
-      <div className="p-4 max-w-full space-y-4">
-        {/* Encabezado con información del artículo y almacén */}
-        <div className="flex flex-col gap-2 md:flex-row md:justify-between md:items-center">
-          <div>
-            <h2 className="text-lg font-bold mb-1">
-              Artículo: {nombreArticulo}
-            </h2>
-            <p className="text-sm text-gray-600">
-              Almacén: <strong>{almacenName}</strong>
-            </p>
-          </div>
-          <button
-            className="text-gray-500 hover:text-gray-700 flex items-center gap-1"
-            onClick={onClose}
-          >
-            Cerrar
-          </button>
-        </div>
-
-        <hr />
-
-        {/* Stock Inicial y Final */}
-        <div className="flex gap-4 items-center bg-gray-50 p-2 rounded">
-          <div>
-            <span className="text-sm font-medium text-gray-700">Stock Inicial:</span>{' '}
-            {stockInicial !== null ? (
-              <span className="font-semibold">{stockInicial.toFixed(2)}</span>
-            ) : (
-              <span className="text-gray-500">N/A</span>
-            )}
-          </div>
-          <div>
-            <span className="text-sm font-medium text-gray-700">Stock Final:</span>{' '}
-            {stockFinal !== null ? (
-              <span className="font-semibold">{stockFinal.toFixed(2)}</span>
-            ) : (
-              <span className="text-gray-500">N/A</span>
-            )}
-          </div>
-        </div>
-
-        {/* Tabla de movimientos */}
-        <DataTable
-          columns={columns}
-          data={movements}
-          progressPending={loading}
-          progressComponent={<div className="p-4">Cargando movimientos...</div>}
-          noDataComponent={<div className="p-4">No hay movimientos.</div>}
-          highlightOnHover
-          pointerOnHover
+      >
+        <TablaLista
+          columnas={columnas}
+          datos={visibles}
+          cargando={cargando}
+          buscando={Boolean(busqueda.trim() || almacen || familia)}
+          onAbrir={abrir}
+          vacio={nivel && filas.length ? (
+            <Vacio icono={CheckCircle2} titulo={{ agotado: 'Nada agotado', bajo: 'Nada por agotarse', bien: 'Nada con stock suficiente' }[nivel]} detalle={nivel === 'bajo' ? 'Aparecen aquí cuando llegan al mínimo que les pones en Artículos o en Stock inicial.' : 'Los demás artículos están en “Todos”.'} />
+          ) : (
+            <Vacio icono={PackageOpen} titulo="Aún no hay stock registrado" detalle="Escribe con cuánto empiezas o registra una compra, y el stock se irá calculando solo.">
+              <Boton variante="primario" href="/inventario-inicial">Poner stock inicial</Boton>
+              <Boton href="/facturacion">Ir a Compras</Boton>
+            </Vacio>
+          )}
         />
-      </div>
-    </ModalMediano>
+      </ListaConTabla>
+
+      <Modal abierto={historia.abierta} onCerrar={() => setHistoria((h) => ({ ...h, abierta: false }))} ancho="lg" titulo={historia.fila?.articulo.nombrearticulo}
+        detalle={historia.fila && <>Código {codigoVisible(historia.fila.articulo)} · Almacén {historia.fila.almacen?.nombre}</>}
+        pie={<Boton onClick={() => setHistoria((h) => ({ ...h, abierta: false }))}>Cerrar</Boton>}>
+        {historia.fila && <Kardex item={historia.fila} unidad={unidad(historia.fila)} onVerDocumento={(doc) => setDocumento({ abierto: true, doc })} />}
+      </Modal>
+      <ViewDocModal isOpen={documento.abierto} documento={documento.doc} familias={familias} onClose={() => setDocumento((d) => ({ ...d, abierto: false }))} />
+    </Pagina>
   );
 }

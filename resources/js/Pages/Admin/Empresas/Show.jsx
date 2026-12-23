@@ -1,498 +1,102 @@
+// Ficha de una empresa: quiénes entran, dónde opera y sus datos, todo a la vista.
 import React, { useState } from 'react';
-import { Link, router, useForm } from '@inertiajs/react';
-import {
-  ArrowLeft,
-  Building2,
-  Calendar,
-  Mail,
-  MapPin,
-  MapPinned,
-  Package,
-  Pencil,
-  Phone,
-  Plus,
-  Power,
-  Receipt,
-  ShieldCheck,
-  ShoppingCart,
-  Trash2,
-  Truck,
-  UserPlus,
-  Users,
-} from 'lucide-react';
-import AdminLayout from '@/Layouts/AdminLayout';
-import StatCard from '@/Components/admin/StatCard';
-import Dialog from '@/Components/admin/Dialog';
-import ConfirmDialog from '@/Components/admin/ConfirmDialog';
-import {
-  DataTable,
-  RoleBadge,
-  StatusBadge,
-} from '@/Components/admin/TableTools';
-import { Field, Select } from '@/Components/admin/FormControls';
-import { Button } from '@/Components/ui/Button';
+import { router } from '@inertiajs/react';
+import { LogIn, MapPin, Pencil, Plus, Power, UserMinus, UserPlus, Users } from 'lucide-react';
+import { Aviso, Boton, BotonIcono, Cifras, Insignia, Tarjeta, Vacio, confirmar } from '@/Components/kit';
+import { Estado, Identidad, PaginaAdmin, ROLES, plural } from '../components/comunes';
+import LocalFormModal from '../Locales/components/LocalFormModal';
+import AsignarUsuarioModal from './components/AsignarUsuarioModal';
 import EmpresaFormModal from './components/EmpresaFormModal';
-import LocalFormModal from '@/Pages/Admin/Locales/components/LocalFormModal';
 
-const tabs = [
-  { key: 'resumen', label: 'Resumen' },
-  { key: 'usuarios', label: 'Usuarios' },
-  { key: 'locales', label: 'Locales' },
-];
+const quieto = { preserveScroll: true };
+const Dato = ({ nombre, children }) => <div className="py-3 first:pt-0 last:pb-0"><dt className="text-sm text-slate-600">{nombre}</dt><dd className="mt-0.5 break-words font-medium text-slate-950">{children || <span className="font-normal text-slate-500">Sin registrar</span>}</dd></div>;
 
-export default function EmpresaShow({
-  empresa,
-  usuarios,
-  usuariosDisponibles,
-  locales,
-  stats,
-}) {
-  const [tab, setTab] = useState('resumen');
-  const [editOpen, setEditOpen] = useState(false);
-  const [localOpen, setLocalOpen] = useState(false);
-  const [localEditing, setLocalEditing] = useState(null);
-  const [assignOpen, setAssignOpen] = useState(false);
-  const [userToRemove, setUserToRemove] = useState(null);
+export default function EmpresaShow({ empresa, usuarios, usuariosDisponibles, locales, stats }) {
+  const [ventana, setVentana] = useState(null); // 'empresa' | 'asignar' | 'local'
+  const [local, setLocal] = useState(null);
+  const cerrar = () => setVentana(null);
+  const abrirLocal = (l = null) => { setLocal(l); setVentana('local'); };
 
-  const assignForm = useForm({ user_id: '', rol: 'operador' });
-
-  const openLocal = (local = null) => {
-    setLocalEditing(local);
-    setLocalOpen(true);
+  const cambiarEstado = async () => {
+    if (empresa.estado && !(await confirmar({ titulo: `¿Desactivar ${empresa.nombre}?`, texto: 'Sus usuarios dejarán de poder entrar. No se borra nada y puedes activarla de nuevo.', confirmar: 'Desactivar' }))) return;
+    router.patch(`/admin/empresas/${empresa.id}/estado`, {}, quieto);
   };
-
-  const openAssign = () => {
-    assignForm.reset();
-    assignForm.clearErrors();
-    setAssignOpen(true);
+  const retirar = async (u) => {
+    if (await confirmar({ titulo: `¿Retirar a ${u.name}?`, texto: `Ya no podrá entrar a ${empresa.nombre}. Su usuario y sus otras empresas se mantienen.`, confirmar: 'Retirar' })) router.delete(`/admin/empresas/${empresa.id}/usuarios/${u.id}`, quieto);
   };
-
-  const submitAssign = (event) => {
-    event.preventDefault();
-    assignForm.post(`/admin/empresas/${empresa.id}/usuarios`, {
-      preserveScroll: true,
-      onSuccess: () => {
-        setAssignOpen(false);
-        assignForm.reset();
-      },
-    });
-  };
-
-  const removeUser = () => {
-    if (!userToRemove) return;
-
-    router.delete(`/admin/empresas/${empresa.id}/usuarios/${userToRemove.id}`, {
-      preserveScroll: true,
-      onSuccess: () => setUserToRemove(null),
-    });
-  };
-
-  const toggleEmpresa = () => {
-    router.patch(`/admin/empresas/${empresa.id}/estado`, {}, { preserveScroll: true });
-  };
-
-  const enterEmpresa = () => {
-    router.post(`/empresa-activa/${empresa.id}`, { destino: 'dashboard' });
-  };
-
-  const toggleLocal = (local) => {
-    router.patch(`/admin/locales/${local.id}/estado`, {}, { preserveScroll: true });
-  };
-
-  const userColumns = [
-    {
-      key: 'usuario',
-      header: 'Usuario',
-      render: (usuario) => (
-        <div className="flex items-center gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-semibold text-white">
-            {usuario.name
-              .split(' ')
-              .filter(Boolean)
-              .slice(0, 2)
-              .map((part) => part[0])
-              .join('')
-              .toUpperCase()}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate font-medium text-slate-800">{usuario.name}</p>
-            <p className="truncate text-xs text-slate-500">{usuario.email}</p>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'rol',
-      header: 'Rol en la empresa',
-      render: (usuario) => <RoleBadge rol={usuario.rol} />,
-    },
-    {
-      key: 'estado',
-      header: 'Estado',
-      render: (usuario) => (
-        <div className="flex flex-wrap gap-2">
-          <StatusBadge active={usuario.activo} />
-          {!usuario.membresia_activa && (
-            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20">
-              Membresía inactiva
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'acciones',
-      header: '',
-      headerClassName: 'text-right',
-      className: 'text-right',
-      render: (usuario) => (
-        <button
-          type="button"
-          onClick={() => setUserToRemove(usuario)}
-          title="Retirar de la empresa"
-          className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
-        >
-          <Trash2 size={16} />
-        </button>
-      ),
-    },
-  ];
-
-  const localColumns = [
-    {
-      key: 'local',
-      header: 'Local',
-      render: (local) => (
-        <div>
-          <p className="font-medium text-slate-800">{local.nombre}</p>
-          <p className="text-xs text-slate-500">{local.direccion || 'Sin dirección'}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'created_at',
-      header: 'Creado',
-      render: (local) => <span className="text-sm text-slate-500">{local.created_at}</span>,
-    },
-    {
-      key: 'estado',
-      header: 'Estado',
-      render: (local) => <StatusBadge active={local.estado} />,
-    },
-    {
-      key: 'acciones',
-      header: '',
-      headerClassName: 'text-right',
-      className: 'text-right',
-      render: (local) => (
-        <div className="flex items-center justify-end gap-1">
-          <button
-            type="button"
-            onClick={() => openLocal(local)}
-            title="Editar local"
-            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-marca-600"
-          >
-            <Pencil size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleLocal(local)}
-            title={local.estado ? 'Desactivar local' : 'Activar local'}
-            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
-          >
-            <Power size={16} />
-          </button>
-        </div>
-      ),
-    },
-  ];
 
   return (
-    <AdminLayout title="Detalle de empresa">
-      <div className="space-y-6">
-        <Link
-          href="/admin/empresas"
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-marca-600"
-        >
-          <ArrowLeft size={16} />
-          Volver a empresas
-        </Link>
+    <PaginaAdmin titulo={empresa.nombre} volver={{ href: '/admin/empresas', nombre: 'Empresas' }}
+      descripcion={<span className="tabular-nums">RUC {empresa.ruc}{empresa.razon_social !== empresa.nombre && ` · ${empresa.razon_social}`}</span>}
+      acciones={(
+        <>
+          <Boton icono={Power} onClick={cambiarEstado}>{empresa.estado ? 'Desactivar' : 'Activar'}</Boton>
+          <Boton icono={Pencil} onClick={() => setVentana('empresa')}>Editar</Boton>
+          <Boton variante="primario" icono={LogIn} disabled={!empresa.estado} onClick={() => router.post(`/empresa-activa/${empresa.id}`, { destino: 'dashboard' })}>Entrar a la empresa</Boton>
+        </>
+      )}>
+      {!empresa.estado && <Aviso tono="alerta">Esta empresa está inactiva: sus usuarios no pueden entrar a ella.</Aviso>}
+      <Cifras cifras={[{ nombre: 'Artículos', valor: stats.articulos }, { nombre: 'Ventas', valor: stats.ventas }, { nombre: 'Compras', valor: stats.compras }, { nombre: 'Proveedores', valor: stats.proveedores }].map((c) => ({ ...c, valor: Number(c.valor).toLocaleString('es-PE') }))} />
 
-        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <div className="h-2 bg-marca-600" />
-          <div className="p-6">
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-              <div className="flex items-start gap-4">
-                <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-marca-50 text-2xl font-bold text-marca-600">
-                  {empresa.nombre?.[0]?.toUpperCase() ?? 'E'}
-                </span>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-                      {empresa.nombre}
-                    </h1>
-                    <StatusBadge active={empresa.estado} />
-                  </div>
-                  <p className="mt-1 text-sm text-slate-500">RUC {empresa.ruc}</p>
-                  {empresa.nombre_comercial && (
-                    <p className="text-sm text-slate-500">{empresa.nombre_comercial}</p>
-                  )}
-                </div>
-              </div>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-5">
+          <Tarjeta titulo="Usuarios" detalle={usuarios.length ? `${plural(usuarios.length, 'persona entra', 'personas entran')} a esta empresa` : undefined} sinRelleno className="overflow-hidden"
+            acciones={usuarios.length > 0 && <Boton icono={UserPlus} onClick={() => setVentana('asignar')}>Agregar usuario</Boton>}>
+            {usuarios.length === 0
+              ? <Vacio icono={Users} className="border-t border-slate-200 py-10" titulo="Nadie puede entrar todavía" detalle="Agrega al menos a quien la va a administrar."><Boton variante="primario" icono={UserPlus} onClick={() => setVentana('asignar')}>Agregar usuario</Boton></Vacio>
+              : (
+                <ul className="divide-y divide-slate-200 border-t border-slate-200">
+                  {usuarios.map((u) => (
+                    <li key={u.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 pl-5 pr-3 sm:flex-nowrap">
+                      <div className="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-auto"><Identidad persona nombre={u.name} detalle={u.email} /></div>
+                      <div className="order-last flex w-full flex-wrap items-center gap-2 pb-1 pl-[52px] sm:order-none sm:w-auto sm:p-0">
+                        {!u.activo && <Estado activo={false} no="Usuario inactivo" />}
+                        {!u.membresia_activa && <Insignia tono="alerta">Acceso inactivo</Insignia>}
+                        <Insignia punto={false} tono={u.rol === 'admin' ? 'marca' : 'neutro'}>{ROLES[u.rol] ?? 'Sin rol'}</Insignia>
+                      </div>
+                      <BotonIcono icono={UserMinus} etiqueta={`Retirar a ${u.name}`} tono="peligro" onClick={() => retirar(u)} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </Tarjeta>
 
-              <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" icon={Pencil} onClick={() => setEditOpen(true)}>
-                  Editar
-                </Button>
-                <Button variant="outline" icon={Power} onClick={toggleEmpresa}>
-                  {empresa.estado ? 'Desactivar' : 'Activar'}
-                </Button>
-                <Button icon={MapPinned} onClick={enterEmpresa} disabled={!empresa.estado}>
-                  Entrar al POS
-                </Button>
-              </div>
-            </div>
-
-            <div className="mt-6 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-              <div className="flex items-center gap-2 text-slate-600">
-                <Mail size={16} className="text-slate-400" />
-                <span className="truncate">{empresa.email || 'Sin correo'}</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-600">
-                <Phone size={16} className="text-slate-400" />
-                <span>{empresa.telefono || 'Sin teléfono'}</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-600">
-                <MapPin size={16} className="text-slate-400" />
-                <span className="truncate">{empresa.direccion || 'Sin dirección'}</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-600">
-                <Calendar size={16} className="text-slate-400" />
-                <span>Creada el {empresa.created_at}</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard title="Artículos" value={stats.articulos} icon={Package} accent="orange" />
-          <StatCard title="Ventas" value={stats.ventas} icon={ShoppingCart} accent="emerald" />
-          <StatCard title="Compras" value={stats.compras} icon={Receipt} accent="sky" />
-          <StatCard title="Proveedores" value={stats.proveedores} icon={Truck} accent="violet" />
+          <Tarjeta titulo="Locales" detalle={locales.length ? plural(locales.length, 'local registrado', 'locales registrados') : undefined} sinRelleno className="overflow-hidden"
+            acciones={locales.length > 0 && <Boton icono={Plus} onClick={() => abrirLocal()}>Nuevo local</Boton>}>
+            {locales.length === 0
+              ? <Vacio icono={MapPin} className="border-t border-slate-200 py-10" titulo="Sin locales" detalle="Un local agrupa sus almacenes, cajas y ventas."><Boton variante="primario" icono={Plus} onClick={() => abrirLocal()}>Nuevo local</Boton></Vacio>
+              : (
+                <ul className="divide-y divide-slate-200 border-t border-slate-200">
+                  {locales.map((l) => (
+                    <li key={l.id} className="flex items-center gap-3 py-3 pl-5 pr-3">
+                      <div className="min-w-0 flex-1"><p className="truncate font-semibold text-slate-950">{l.nombre}</p><p className="truncate text-sm text-slate-600">{l.direccion || 'Sin dirección'}</p></div>
+                      <Estado activo={l.estado} />
+                      <div className="flex shrink-0">
+                        <BotonIcono icono={Pencil} etiqueta={`Editar ${l.nombre}`} onClick={() => abrirLocal(l)} />
+                        <BotonIcono icono={Power} etiqueta={`${l.estado ? 'Desactivar' : 'Activar'} ${l.nombre}`} onClick={() => router.patch(`/admin/locales/${l.id}/estado`, {}, quieto)} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </Tarjeta>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex gap-1 overflow-x-auto border-b border-slate-100 px-4 pt-3">
-            {tabs.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setTab(item.key)}
-                className={`whitespace-nowrap rounded-t-lg px-4 py-2.5 text-sm font-medium transition ${
-                  tab === item.key
-                    ? 'border-b-2 border-marca-500 text-marca-600'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                {item.label}
-                {item.key === 'usuarios' && (
-                  <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
-                    {usuarios.length}
-                  </span>
-                )}
-                {item.key === 'locales' && (
-                  <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
-                    {locales.length}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-
-          <div className="p-4 sm:p-5">
-            {tab === 'resumen' && (
-              <div className="grid gap-5 lg:grid-cols-3">
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 lg:col-span-2">
-                  <h3 className="text-sm font-semibold text-slate-800">Información de la empresa</h3>
-                  <dl className="mt-4 grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
-                        Razón social
-                      </dt>
-                      <dd className="mt-1 text-sm text-slate-700">{empresa.razon_social}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
-                        Nombre comercial
-                      </dt>
-                      <dd className="mt-1 text-sm text-slate-700">
-                        {empresa.nombre_comercial || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
-                        RUC
-                      </dt>
-                      <dd className="mt-1 text-sm text-slate-700">{empresa.ruc}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
-                        Estado
-                      </dt>
-                      <dd className="mt-1">
-                        <StatusBadge active={empresa.estado} />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
-                        Dirección
-                      </dt>
-                      <dd className="mt-1 text-sm text-slate-700">
-                        {empresa.direccion || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
-                        Correo
-                      </dt>
-                      <dd className="mt-1 text-sm text-slate-700">{empresa.email || '—'}</dd>
-                    </div>
-                  </dl>
-                </div>
-
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-5">
-                  <span className="inline-flex rounded-xl bg-marca-50 p-2.5 text-marca-600">
-                    <ShieldCheck size={20} />
-                  </span>
-                  <h3 className="mt-3 text-sm font-semibold text-slate-800">Cómo funciona</h3>
-                  <p className="mt-1 text-sm leading-6 text-slate-500">
-                    Asigna usuarios con rol <strong>Administrador</strong> u{' '}
-                    <strong>Operador</strong>. Los usuarios con varias empresas verán un selector
-                    de empresa al ingresar al POS.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {tab === 'usuarios' && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-sm text-slate-500">
-                    {usuarios.length} usuario{usuarios.length === 1 ? '' : 's'} con acceso a esta
-                    empresa.
-                  </p>
-                  <Button icon={UserPlus} size="sm" onClick={openAssign}>
-                    Asignar usuario
-                  </Button>
-                </div>
-
-                <DataTable
-                  columns={userColumns}
-                  rows={usuarios}
-                  emptyIcon={Users}
-                  emptyTitle="Sin usuarios asignados"
-                  emptyDescription="Asigna el primer usuario para que pueda operar con esta empresa."
-                />
-              </div>
-            )}
-
-            {tab === 'locales' && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-sm text-slate-500">
-                    {locales.length} local{locales.length === 1 ? '' : 'es'} registrado
-                    {locales.length === 1 ? '' : 's'}.
-                  </p>
-                  <Button icon={Plus} size="sm" onClick={() => openLocal(null)}>
-                    Nuevo local
-                  </Button>
-                </div>
-
-                <DataTable
-                  columns={localColumns}
-                  rows={locales}
-                  emptyIcon={Building2}
-                  emptyTitle="Sin locales"
-                  emptyDescription="Crea el primer local o sucursal de esta empresa."
-                />
-              </div>
-            )}
-          </div>
-        </div>
+        <Tarjeta titulo="Datos de la empresa" acciones={<Estado activo={empresa.estado} si="Activa" no="Inactiva" />}>
+          <dl className="divide-y divide-slate-200">
+            <Dato nombre="Razón social">{empresa.razon_social}</Dato>
+            <Dato nombre="Nombre comercial">{empresa.nombre_comercial}</Dato>
+            <Dato nombre="Teléfono">{empresa.telefono}</Dato>
+            <Dato nombre="Correo">{empresa.email}</Dato>
+            <Dato nombre="Dirección">{empresa.direccion}</Dato>
+            <Dato nombre="Usa POS.M desde">{empresa.created_at}</Dato>
+          </dl>
+        </Tarjeta>
       </div>
 
-      <EmpresaFormModal open={editOpen} onClose={() => setEditOpen(false)} empresa={empresa} />
-
-      <LocalFormModal
-        open={localOpen}
-        onClose={() => setLocalOpen(false)}
-        local={localEditing}
-        empresas={[{ id: empresa.id, nombre: empresa.nombre, ruc: empresa.ruc }]}
-        defaultEmpresaId={empresa.id}
-      />
-
-      <Dialog
-        open={assignOpen}
-        onClose={() => setAssignOpen(false)}
-        title="Asignar usuario a la empresa"
-        description="El usuario podrá seleccionar esta empresa desde el POS."
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setAssignOpen(false)} disabled={assignForm.processing}>
-              Cancelar
-            </Button>
-            <Button type="submit" form="assign-user-form" isLoading={assignForm.processing}>
-              Asignar
-            </Button>
-          </>
-        }
-      >
-        <form id="assign-user-form" onSubmit={submitAssign} className="space-y-4">
-          <Field label="Usuario" htmlFor="assign-user" error={assignForm.errors.user_id} required>
-            <Select
-              id="assign-user"
-              value={assignForm.data.user_id}
-              onChange={(event) => assignForm.setData('user_id', event.target.value)}
-              error={assignForm.errors.user_id}
-            >
-              <option value="">Selecciona un usuario</option>
-              {usuariosDisponibles.map((usuario) => (
-                <option key={usuario.id} value={usuario.id}>
-                  {usuario.name} · {usuario.email}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          {usuariosDisponibles.length === 0 && (
-            <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-500">
-              Todos los usuarios existentes ya están asignados. Crea un usuario nuevo desde la
-              sección Usuarios.
-            </p>
-          )}
-
-          <Field label="Rol" htmlFor="assign-role" error={assignForm.errors.rol} required>
-            <Select
-              id="assign-role"
-              value={assignForm.data.rol}
-              onChange={(event) => assignForm.setData('rol', event.target.value)}
-              error={assignForm.errors.rol}
-            >
-              <option value="operador">Operador</option>
-              <option value="admin">Administrador</option>
-            </Select>
-          </Field>
-        </form>
-      </Dialog>
-
-      <ConfirmDialog
-        open={Boolean(userToRemove)}
-        onClose={() => setUserToRemove(null)}
-        onConfirm={removeUser}
-        title="Retirar usuario de la empresa"
-        message={`¿Retirar a ${userToRemove?.name ?? 'este usuario'} de ${empresa.nombre}? La cuenta seguirá existiendo y conservará sus otras empresas.`}
-        confirmLabel="Retirar"
-      />
-    </AdminLayout>
+      <EmpresaFormModal open={ventana === 'empresa'} onClose={cerrar} empresa={empresa} />
+      <LocalFormModal open={ventana === 'local'} onClose={cerrar} local={local} empresaFija={empresa} />
+      <AsignarUsuarioModal abierto={ventana === 'asignar'} onCerrar={cerrar} empresa={empresa} disponibles={usuariosDisponibles} />
+    </PaginaAdmin>
   );
 }

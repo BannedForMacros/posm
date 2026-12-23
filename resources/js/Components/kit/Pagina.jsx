@@ -13,7 +13,7 @@ export const EncabezadoPagina = ({ titulo, descripcion, acciones, volver, classN
       <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-slate-950">{titulo}</h1>
       {descripcion && <p className="mt-0.5 max-w-3xl text-slate-600">{descripcion}</p>}
     </div>
-    {acciones && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{acciones}</div>}
+    {acciones && <div className="flex w-full flex-wrap items-center gap-2 max-sm:[&>*]:flex-1 sm:w-auto">{acciones}</div>}
   </div>
 );
 

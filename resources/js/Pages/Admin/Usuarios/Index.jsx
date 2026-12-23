@@ -1,274 +1,68 @@
 import React, { useEffect, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
-import {
-  Building2,
-  Pencil,
-  Power,
-  ShieldCheck,
-  Trash2,
-  UserPlus,
-  Users,
-} from 'lucide-react';
-import AdminLayout from '@/Layouts/AdminLayout';
-import PageHeader from '@/Components/admin/PageHeader';
-import ConfirmDialog from '@/Components/admin/ConfirmDialog';
+import { Pencil, Power, Trash2, UserPlus, Users } from 'lucide-react';
+import { Acciones, Boton, BotonIcono, Buscador, Insignia, Selector, Vacio, confirmar } from '@/Components/kit';
+import { Estado, Identidad, Lista, PaginaAdmin, TarjetaFila, ROLES, plural, useFiltros } from '../components/comunes';
 import UsuarioFormModal from './components/UsuarioFormModal';
-import {
-  DataTable,
-  Pagination,
-  RoleBadge,
-  SearchInput,
-  StatusBadge,
-} from '@/Components/admin/TableTools';
-import { Select } from '@/Components/admin/FormControls';
-import { Button } from '@/Components/ui/Button';
+
+const quieto = { preserveScroll: true };
+
+/** Dónde trabaja y con qué rol: la empresa y el rol van juntos porque cambian de una a otra. */
+const Accesos = ({ usuario }) => {
+  if (usuario.is_superadmin) return <Insignia tono="marca">Superadministrador</Insignia>;
+  if (!usuario.empresas.length) return <Insignia tono="alerta">Sin empresa</Insignia>;
+  const [primera, ...resto] = usuario.empresas;
+  return (
+    <div className="min-w-0 leading-snug" title={usuario.empresas.map((e) => `${e.nombre}: ${ROLES[e.rol] ?? e.rol}`).join('\n')}>
+      <p className="break-words text-slate-950 md:truncate">{primera.nombre}</p>
+      <p className="text-sm text-slate-600">{ROLES[primera.rol] ?? primera.rol}{!primera.activo && ' (acceso inactivo)'}{resto.length > 0 && ` y ${plural(resto.length, 'empresa más', 'empresas más')}`}</p>
+    </div>
+  );
+};
 
 export default function UsuariosIndex({ usuarios, empresas, filters }) {
-  const { auth } = usePage().props;
-  const currentUserId = auth?.user?.id;
+  const yo = Number(usePage().props.auth?.user?.id);
+  const { filtros, cambiar, cargando } = useFiltros('/admin/usuarios', { search: filters.search ?? '', rol: filters.rol ?? 'todos', estado: filters.estado ?? 'todos' });
+  const [ventana, setVentana] = useState(null); // null | {} (nuevo) | usuario
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('nuevo') === '1') setVentana({}); }, []);
 
-  const [search, setSearch] = useState(filters.search ?? '');
-  const [rol, setRol] = useState(filters.rol ?? 'todos');
-  const [estado, setEstado] = useState(filters.estado ?? 'todos');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [userToDelete, setUserToDelete] = useState(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (
-        search === (filters.search ?? '') &&
-        rol === (filters.rol ?? 'todos') &&
-        estado === (filters.estado ?? 'todos')
-      ) {
-        return;
-      }
-
-      router.get(
-        '/admin/usuarios',
-        { search, rol, estado },
-        { preserveState: true, replace: true, preserveScroll: true },
-      );
-    }, 350);
-
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, rol, estado]);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('nuevo') === '1') {
-      setEditing(null);
-      setModalOpen(true);
-    }
-  }, []);
-
-  const openCreate = () => {
-    setEditing(null);
-    setModalOpen(true);
+  const cambiarEstado = async (u) => {
+    if (u.activo && !(await confirmar({ titulo: `¿Desactivar a ${u.name}?`, texto: 'No podrá iniciar sesión hasta que lo actives de nuevo.', confirmar: 'Desactivar' }))) return;
+    router.patch(`/admin/usuarios/${u.id}/estado`, {}, quieto);
   };
-
-  const openEdit = (usuario) => {
-    setEditing(usuario);
-    setModalOpen(true);
+  const eliminar = async (u) => {
+    if (await confirmar({ titulo: `¿Eliminar a ${u.name}?`, texto: 'Se borra su usuario y su acceso a todas las empresas. No se puede deshacer. Si solo quieres que no entre, desactívalo.' })) router.delete(`/admin/usuarios/${u.id}`, quieto);
   };
-
-  const toggleEstado = (usuario) => {
-    router.patch(`/admin/usuarios/${usuario.id}/estado`, {}, { preserveScroll: true });
-  };
-
-  const deleteUser = () => {
-    if (!userToDelete) return;
-
-    router.delete(`/admin/usuarios/${userToDelete.id}`, {
-      preserveScroll: true,
-      onSuccess: () => setUserToDelete(null),
-    });
-  };
-
-  const columns = [
-    {
-      key: 'usuario',
-      header: 'Usuario',
-      render: (usuario) => (
-        <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-semibold text-white">
-            {usuario.name
-              .split(' ')
-              .filter(Boolean)
-              .slice(0, 2)
-              .map((part) => part[0])
-              .join('')
-              .toUpperCase()}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate font-medium text-slate-800">{usuario.name}</p>
-            <p className="truncate text-xs text-slate-500">{usuario.email}</p>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'empresas',
-      header: 'Empresas',
-      render: (usuario) => {
-        if (usuario.is_superadmin) {
-          return (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-700 ring-1 ring-inset ring-violet-600/20">
-              <ShieldCheck size={13} />
-              Acceso global
-            </span>
-          );
-        }
-
-        if (usuario.empresas.length === 0) {
-          return <span className="text-xs text-slate-400">Sin empresa</span>;
-        }
-
-        return (
-          <div className="flex max-w-xs flex-wrap gap-1">
-            {usuario.empresas.slice(0, 2).map((empresa) => (
-              <span
-                key={empresa.id}
-                className="inline-flex max-w-[150px] items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600"
-                title={`${empresa.nombre} · ${empresa.rol}`}
-              >
-                <Building2 size={11} className="shrink-0 text-slate-400" />
-                <span className="truncate">{empresa.nombre}</span>
-              </span>
-            ))}
-            {usuario.empresas.length > 2 && (
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">
-                +{usuario.empresas.length - 2}
-              </span>
-            )}
-          </div>
-        );
-      },
-    },
-    {
-      key: 'rol',
-      header: 'Rol',
-      render: (usuario) =>
-        usuario.is_superadmin ? <RoleBadge rol="superadmin" /> : <span className="text-sm text-slate-500">Usuario</span>,
-    },
-    {
-      key: 'estado',
-      header: 'Estado',
-      render: (usuario) => <StatusBadge active={usuario.activo} />,
-    },
-    {
-      key: 'created_at',
-      header: 'Creado',
-      render: (usuario) => <span className="text-sm text-slate-500">{usuario.created_at}</span>,
-    },
-    {
-      key: 'acciones',
-      header: '',
-      headerClassName: 'text-right',
-      className: 'text-right',
-      render: (usuario) => {
-        const isSelf = Number(usuario.id) === Number(currentUserId);
-
-        return (
-          <div className="flex items-center justify-end gap-1">
-            <button
-              type="button"
-              onClick={() => openEdit(usuario)}
-              title="Editar usuario"
-              className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-marca-600"
-            >
-              <Pencil size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleEstado(usuario)}
-              disabled={isSelf}
-              title={usuario.activo ? 'Desactivar usuario' : 'Activar usuario'}
-              className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-30"
-            >
-              <Power size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setUserToDelete(usuario)}
-              disabled={isSelf}
-              title="Eliminar usuario"
-              className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30"
-            >
-              <Trash2 size={16} />
-            </button>
-          </div>
-        );
-      },
-    },
+  const acciones = (u) => (
+    <>
+      <BotonIcono icono={Pencil} etiqueta={`Editar a ${u.name}`} onClick={() => setVentana(u)} />
+      <BotonIcono icono={Power} etiqueta={`${u.activo ? 'Desactivar' : 'Activar'} a ${u.name}`} disabled={u.id === yo} onClick={() => cambiarEstado(u)} />
+      <BotonIcono icono={Trash2} etiqueta={`Eliminar a ${u.name}`} tono="peligro" disabled={u.id === yo} onClick={() => eliminar(u)} />
+    </>
+  );
+  const nombre = (u) => (u.id === yo ? `${u.name} (tú)` : u.name);
+  const columnas = [
+    { name: 'Usuario', grow: 3, cell: (u) => <Identidad persona nombre={nombre(u)} detalle={u.email} /> },
+    { name: 'Empresa y rol', grow: 2, cell: (u) => <Accesos usuario={u} /> },
+    { name: 'Estado', width: '130px', cell: (u) => <Estado activo={u.activo} /> },
+    { name: 'Desde', width: '130px', hide: 'lg', selector: (u) => u.created_at },
+    { name: '', width: '165px', cell: (u) => <Acciones>{acciones(u)}</Acciones> },
   ];
 
   return (
-    <AdminLayout title="Usuarios">
-      <div className="space-y-5">
-        <PageHeader
-          title="Usuarios"
-          description="Crea cuentas y asígnalas a una o varias empresas con su rol correspondiente."
-          actions={
-            <Button icon={UserPlus} onClick={openCreate}>
-              Nuevo usuario
-            </Button>
-          }
-        />
-
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Buscar por nombre o correo..."
-            className="w-full lg:max-w-md"
-          />
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Select value={rol} onChange={(event) => setRol(event.target.value)} className="w-40">
-              <option value="todos">Todos los roles</option>
-              <option value="superadmin">Superadmins</option>
-              <option value="usuario">Usuarios</option>
-            </Select>
-            <Select
-              value={estado}
-              onChange={(event) => setEstado(event.target.value)}
-              className="w-36"
-            >
-              <option value="todos">Todos</option>
-              <option value="activos">Activos</option>
-              <option value="inactivos">Inactivos</option>
-            </Select>
-          </div>
-        </div>
-
-        <DataTable
-          columns={columns}
-          rows={usuarios.data}
-          emptyIcon={Users}
-          emptyTitle="No hay usuarios"
-          emptyDescription="Crea el primer usuario y asígnalo a una empresa."
-        />
-
-        <Pagination paginator={usuarios} />
-      </div>
-
-      <UsuarioFormModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        usuario={editing}
-        empresas={empresas}
-      />
-
-      <ConfirmDialog
-        open={Boolean(userToDelete)}
-        onClose={() => setUserToDelete(null)}
-        onConfirm={deleteUser}
-        title="Eliminar usuario"
-        message={`¿Eliminar la cuenta de ${userToDelete?.name ?? 'este usuario'}? Se quitarán todas sus membresías. Esta acción no se puede deshacer.`}
-        confirmLabel="Eliminar"
-      />
-    </AdminLayout>
+    <PaginaAdmin titulo="Usuarios" descripcion="Quién puede ingresar, a qué empresas entra y con qué rol." acciones={<Boton variante="primario" icono={UserPlus} onClick={() => setVentana({})}>Nuevo usuario</Boton>}>
+      <Lista columnas={columnas} filas={usuarios.data} pagina={usuarios} cargando={cargando}
+        resumen={plural(usuarios.total, 'usuario', 'usuarios')} buscando={Boolean(filters.search) || (filters.rol ?? 'todos') !== 'todos' || (filters.estado ?? 'todos') !== 'todos'}
+        vacio={<Vacio icono={Users} titulo="Aún no hay usuarios" detalle="Crea el primero y dile a qué empresa entra."><Boton variante="primario" icono={UserPlus} onClick={() => setVentana({})}>Nuevo usuario</Boton></Vacio>}
+        filtros={(
+          <>
+            <Buscador valor={filtros.search} onCambio={cambiar('search')} placeholder="Buscar por nombre o correo" />
+            <Selector aria-label="Tipo de usuario" valor={filtros.rol} onCambio={cambiar('rol')} opciones={[{ valor: 'todos', nombre: 'Todos los tipos' }, { valor: 'usuario', nombre: 'De empresa' }, { valor: 'superadmin', nombre: 'Superadministradores' }]} className="min-w-0 flex-1 sm:flex-none" />
+            <Selector aria-label="Estado" valor={filtros.estado} onCambio={cambiar('estado')} opciones={[{ valor: 'todos', nombre: 'Estado: todos' }, { valor: 'activos', nombre: 'Solo activos' }, { valor: 'inactivos', nombre: 'Solo inactivos' }]} className="min-w-0 flex-1 sm:flex-none" />
+          </>
+        )}
+        tarjeta={(u) => <TarjetaFila identidad={<Identidad persona nombre={nombre(u)} detalle={u.email} />} estado={<Estado activo={u.activo} />} acciones={acciones(u)}><Accesos usuario={u} /></TarjetaFila>} />
+      <UsuarioFormModal open={ventana !== null} onClose={() => setVentana(null)} usuario={ventana?.id ? ventana : null} empresas={empresas} />
+    </PaginaAdmin>
   );
 }

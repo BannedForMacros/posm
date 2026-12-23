@@ -1,122 +1,46 @@
-import { useState, useEffect } from 'react';
-import Swal from 'sweetalert2';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { confirmar, toast } from '@/Components/kit';
+import { pedir } from '@/Pages/Caja/utils/caja';
 
-export function useCompras() {
-  const [facturaciones, setFacturaciones] = useState([]);
-  const [loading, setLoading] = useState(true);
+/** Lee una lista del servidor. `recargar` no vuelve a mostrar el esqueleto. */
+export const useLista = (url, activo = true) => {
+  const [datos, setDatos] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState('');
 
-  // Cargar la lista de compras
-  // Carga de facturaciones
-  const loadFacturaciones = () => {
-    setLoading(true);
-    fetch('/api/facturacion')
-      .then((r) => r.json())
-      .then((data) => {
-        // Si el backend respondió con un error {error, message}, no es un array
-        setFacturaciones(Array.isArray(data) ? data : []);
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error('Error al cargar facturaciones:', err);
-        setLoading(false);
-      });
-  };
+  const recargar = useCallback(async () => {
+    const r = await pedir(url);
+    setError(r.ok ? '' : r.mensaje);
+    if (r.ok) setDatos(Array.isArray(r.data) ? r.data : []);
+    setCargando(false);
+  }, [url]);
+  useEffect(() => { if (activo) recargar(); }, [activo, recargar]);
 
-  useEffect(() => {
-    loadFacturaciones();
-  }, []);
+  return { datos, cargando, error, recargar };
+};
 
+/** Artículos por código interno: nombre completo, código visible y foto de cada línea de la compra. */
+export const useCatalogo = (activo) => {
+  const lista = useLista('/api/articulos-manage', activo);
+  const porCodigo = useMemo(() => new Map(lista.datos.map((a) => [String(a.codarticulo), a])), [lista.datos]);
+  return { ...lista, porCodigo };
+};
 
-  // Crear una nueva compra
-  const crearCompra = async (nuevaCompra) => {
-    try {
-      const res = await fetch('/api/facturacion', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
-        },
-        body: JSON.stringify(nuevaCompra),
-      });
-  
-      const data = await res.json();
-      
-      if (!res.ok) {
-        throw new Error(data.message || 'Error al crear la compra');
-      }
-  
-      Swal.fire('¡Éxito!', 'Compra creada correctamente', 'success');
-      loadFacturaciones(); // Recarga los datos
-      
-      return data; // Devuelve los datos para posible uso
-  
-    } catch (error) {
-      Swal.fire('Error', error.message, 'error');
-      throw error; // Propaga el error para manejar en el componente
-    }
-  };
+export const useCompras = () => {
+  const { datos: compras, cargando, error, recargar } = useLista('/api/facturacion');
 
-  // Editar una compra
-  const editarCompra = async (id, compraEditada) => {
-    try {
-      const res = await fetch(`/api/facturacion/${id}`, {
-        method: 'PUT',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
-        },
-        body: JSON.stringify(compraEditada),
-      });
-      if (!res.ok) {
-        const msg = await res.json();
-        throw new Error(msg.message || 'Error al actualizar la compra');
-      }
-      Swal.fire('Actualizado', 'La compra se actualizó correctamente', 'success');
-      loadFacturaciones();
-    } catch (error) {
-      Swal.fire('Error', error.message, 'error');
-    }
-  };
-
-  // Eliminar compra
-  const eliminarCompra = async (id) => {
-    const confirm = await Swal.fire({
-      title: '¿Estás seguro?',
-      text: 'Esta acción eliminará la compra de forma lógica.',
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonText: 'Sí, eliminar',
-      cancelButtonText: 'Cancelar',
+  const eliminar = async (c) => {
+    const si = await confirmar({
+      titulo: `¿Eliminar la compra ${c.num_serie}-${c.num_documento}?`,
+      texto: `Es de ${c.nombre_proveedor}. Dejará de aparecer en la lista, pero el stock que ya ingresó no se descuenta.`,
+      confirmar: 'Eliminar compra',
     });
-    if (!confirm.isConfirmed) return;
-
-    try {
-      const res = await fetch(`/api/facturacion/${id}`, {
-        method: 'DELETE',
-        headers: {
-          'Accept': 'application/json',
-          'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
-        }
-      });
-      if (!res.ok) {
-        const msg = await res.json();
-        throw new Error(msg.message || 'Error al eliminar la compra');
-      }
-      Swal.fire('Eliminado', 'La compra ha sido eliminada.', 'success');
-      loadFacturaciones();
-    } catch (error) {
-      Swal.fire('Error', error.message, 'error');
-    }
+    if (!si) return;
+    const r = await pedir(`/api/facturacion/${c.id}`, { metodo: 'DELETE' });
+    if (!r.ok) { toast(r.mensaje, 'error'); return; }
+    toast('Compra eliminada');
+    recargar();
   };
 
-  return {
-    facturaciones,
-    loading,
-    crearCompra,
-    editarCompra,
-    eliminarCompra,
-    loadFacturaciones,
-
-  };
-}
+  return { compras, cargando, error, recargar, eliminar };
+};

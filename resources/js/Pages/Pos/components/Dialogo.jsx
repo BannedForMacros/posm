@@ -29,7 +29,7 @@ const Dialogo = ({ titulo, onCerrar, bloqueado = false, ancho = 'sm:max-w-md', c
     contentLabel={titulo}
     ariaHideApp={false}
     shouldReturnFocusAfterClose={devolverFoco}
-    overlayClassName="fixed inset-0 z-[900] flex items-end justify-center bg-slate-950/60 sm:items-center sm:p-4"
+    overlayClassName="fixed inset-0 z-[900] flex items-end justify-center bg-tinta-950/60 sm:items-center sm:p-4"
     className={cn('w-full outline-none', ancho)}
   >
     <motion.div

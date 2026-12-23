@@ -2,12 +2,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
-import Modal from '@/Components/ui/Modal';
+import { Boton, Campo, Modal } from '@/Components/kit';
 import { cn } from '@/lib/utils';
-import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/ArticuloForm';
+import { foco } from '@/Components/kit/base';
 import { formatoSoles } from '@/Pages/Ventas/utils/venta';
 import { conMouse, leerMonto, pedir } from '../utils/caja';
-import { AvisoError, FORMULARIO, InputMonto, claseInput } from './comunes';
+import { AvisoError, InputMonto, claseInput } from './comunes';
 
 const TIPOS = {
   ingreso: { nombre: 'Ingreso', ayuda: 'Entra efectivo', icono: ArrowDownLeft, motivos: ['Sencillo para vuelto', 'Aporte del dueño'] },
@@ -57,8 +57,13 @@ const MovimientoModal = ({ isOpen, onClose, onGuardado }) => {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={guardando ? () => {} : onClose} title="Ingreso o retiro de efectivo">
-      <form onSubmit={guardar} noValidate className={cn('space-y-5 p-1', FORMULARIO)}>
+    <Modal abierto={isOpen} onCerrar={onClose} bloqueado={guardando} titulo="Ingreso o retiro de efectivo" detalle="Solo dinero que no es de una venta." pie={(
+      <>
+        <Boton onClick={onClose} disabled={guardando}>Cancelar</Boton>
+        <Boton type="submit" form="form-movimiento" variante="primario" cargando={guardando}>{`Registrar ${tipo}${valor ? ` de ${formatoSoles(valor)}` : ''}`}</Boton>
+      </>
+    )}>
+      <form id="form-movimiento" onSubmit={guardar} noValidate className="space-y-5">
         <AvisoError>{errores.general}</AvisoError>
 
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de movimiento">
@@ -77,33 +82,32 @@ const MovimientoModal = ({ isOpen, onClose, onGuardado }) => {
                   setErrores({});
                 }}
                 className={cn(
-                  'flex min-h-[60px] items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors duration-150 sm:px-4',
-                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-500 focus-visible:ring-offset-2',
-                  activo ? 'border-marca-600 bg-marca-50' : 'border-slate-300 hover:bg-slate-50',
+                  'flex min-h-[64px] items-center gap-3 rounded-control border px-3 py-2 text-left transition-colors duration-150 sm:px-4', foco,
+                  activo ? 'border-marca-600 bg-marca-50 ring-1 ring-inset ring-marca-600' : 'border-slate-300 hover:bg-slate-50',
                 )}
               >
                 <t.icono className={cn('h-5 w-5 shrink-0', activo ? 'text-marca-600' : 'text-slate-500')} aria-hidden="true" />
                 <span>
                   <span className="block text-base font-semibold text-slate-950">{t.nombre}</span>
-                  <span className="block text-[15px] text-slate-600">{t.ayuda}</span>
+                  <span className="block text-sm text-slate-600">{t.ayuda}</span>
                 </span>
               </button>
             );
           })}
         </div>
 
-        <Campo label="Monto" requerido error={errores.monto}>
+        <Campo etiqueta="Monto" error={errores.monto}>
           <InputMonto grande valor={monto} error={errores.monto} autoFocus={conMouse()} onCambio={(v) => { setMonto(v); quitarError('monto'); }} />
         </Campo>
 
         <div>
-          <Campo label="Motivo" requerido error={errores.motivo}>
+          <Campo etiqueta="Motivo" error={errores.motivo}>
             <input type="text" maxLength={200} value={motivo} aria-invalid={Boolean(errores.motivo)} className={claseInput(errores.motivo)}
               placeholder={tipo === 'retiro' ? 'Ej. Pago del recibo de agua' : 'Ej. Monedas para dar vuelto'}
               onChange={(e) => { setMotivo(e.target.value); quitarError('motivo'); }} />
           </Campo>
           {tipo === 'ingreso' && (
-            <p className="mt-2 text-[15px] text-slate-600">¿Un cliente paga una deuda? Regístralo en <Link href="/cuentas-cobrar" className="font-semibold text-marca-700 underline">Cuentas por cobrar</Link> para que baje su saldo.</p>
+            <p className="mt-2 text-sm text-slate-600">¿Un cliente paga una deuda? Regístralo en <Link href="/cuentas-cobrar" className="font-semibold text-marca-700 underline">Cuentas por cobrar</Link> para que baje su saldo.</p>
           )}
           <div className="mt-2 flex flex-wrap gap-2">
             {TIPOS[tipo].motivos.map((m) => (
@@ -113,8 +117,7 @@ const MovimientoModal = ({ isOpen, onClose, onGuardado }) => {
                 aria-pressed={motivo === m}
                 onClick={() => { setMotivo(m); quitarError('motivo'); }}
                 className={cn(
-                  'min-h-[44px] rounded-full border px-4 text-[15px] transition-colors duration-150',
-                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-500 focus-visible:ring-offset-2',
+                  'min-h-[40px] rounded-full border px-4 text-sm transition-colors duration-150', foco,
                   motivo === m ? 'border-marca-600 bg-marca-50 font-medium text-marca-900' : 'border-slate-300 text-slate-700 hover:bg-slate-50',
                 )}
               >
@@ -122,11 +125,6 @@ const MovimientoModal = ({ isOpen, onClose, onGuardado }) => {
               </button>
             ))}
           </div>
-        </div>
-
-        <div className="pie">
-          <PieFormulario onCancelar={onClose} onGuardar={guardar} guardando={guardando}
-            textoGuardar={`Registrar ${tipo}${valor ? ` de ${formatoSoles(valor)}` : ''}`} />
         </div>
       </form>
     </Modal>

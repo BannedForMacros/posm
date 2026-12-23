@@ -43,20 +43,39 @@ export const leerMonto = (texto) => {
 /** Número → texto del campo ("150", "150.50"). */
 export const escribirMonto = (n) => limpiarPrecio(Number.isInteger(Number(n)) ? String(Number(n)) : Number(n).toFixed(2));
 
-export const fechaHora = (iso) => (iso
-  ? new Date(iso).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })
-  : '—');
+const horaDe = (f) => f.toLocaleTimeString('es-PE', { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '\u00a0'); // "a. m." no se parte en dos líneas
+const fechaDe = (f) => f.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-/** "hoy a las 08:10" / "ayer a las 21:40" / "el 20/12 a las 21:40" */
+/** "23/12/2026 10:28 a. m." */
+export const fechaHora = (iso) => (iso ? `${fechaDe(new Date(iso))} ${horaDe(new Date(iso))}` : '—');
+
+/** "hoy a las 8:10 a. m." / "ayer a las 9:40 p. m." / "el 20/12/2026 a las 9:40 p. m." */
 export const cuando = (iso) => {
   if (!iso) return '';
   const f = new Date(iso);
-  const hora = f.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
   const ayer = new Date();
   ayer.setDate(ayer.getDate() - 1);
-  if (f.toDateString() === new Date().toDateString()) return `hoy a las ${hora}`;
-  if (f.toDateString() === ayer.toDateString()) return `ayer a las ${hora}`;
-  return `el ${f.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' })} a las ${hora}`;
+  const dia = f.toDateString() === new Date().toDateString() ? 'hoy' : f.toDateString() === ayer.toDateString() ? 'ayer' : `el ${fechaDe(f)}`;
+  return `${dia} a las ${horaDe(f)}`;
+};
+
+/** De cuándo a cuándo fue un turno, en dos partes: ["23/12/2026", "10:22 a. m. a 10:24 a. m."] */
+export const tramo = (desde, hasta) => {
+  if (!desde) return ['—', ''];
+  const [d, h] = [new Date(desde), hasta ? new Date(hasta) : null];
+  if (!h) return [fechaDe(d), `Desde ${horaDe(d)}`];
+  return [fechaDe(d), `${horaDe(d)} a ${horaDe(h)}${d.toDateString() === h.toDateString() ? '' : ` del ${fechaDe(h).slice(0, 5)}`}`];
+};
+
+/** "2 h 10 min", "45 min": cuánto lleva abierto algo. */
+export const hace = (iso) => {
+  const min = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 60000));
+  if (min < 1) return 'menos de 1 min';
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h${min % 60 ? ` ${min % 60} min` : ''}`;
+  const dias = Math.floor(h / 24);
+  return `${dias} ${dias === 1 ? 'día' : 'días'}`;
 };
 
 export const imprimirTurno = (id) => window.open(`/caja/turnos/${id}/imprimir`);

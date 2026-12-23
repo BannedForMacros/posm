@@ -10,11 +10,13 @@ export const foco = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-
 // ---- Botones ----
 
 const VARIANTES = {
-  primario: 'bg-marca-600 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_rgb(15_24_48/0.24)] hover:bg-marca-700',
+  // Solo para vender y cobrar.
+  cobrar: 'bg-acento-500 text-tinta-950 hover:bg-acento-400',
+  primario: 'bg-marca-600 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_rgb(10_20_40/0.24)] hover:bg-marca-700',
   oscuro: 'bg-tinta-900 text-white hover:bg-tinta-700',
-  borde: 'border border-slate-300 bg-white text-slate-800 shadow-[0_1px_2px_rgb(15_24_48/0.05)] hover:border-slate-400 hover:bg-slate-50',
+  borde: 'border border-slate-300 bg-white text-slate-800 shadow-[0_1px_2px_rgb(10_20_40/0.05)] hover:border-slate-400 hover:bg-slate-50',
   suave: 'text-slate-600 hover:bg-slate-100 hover:text-slate-950',
-  peligro: 'bg-red-600 text-white shadow-[0_1px_2px_rgb(15_24_48/0.24)] hover:bg-red-700',
+  peligro: 'bg-red-600 text-white shadow-[0_1px_2px_rgb(10_20_40/0.24)] hover:bg-red-700',
 };
 const TAMANOS = { sm: 'min-h-[36px] px-3 text-sm', md: 'min-h-[42px] px-4 text-[15px]', lg: 'min-h-[52px] px-6 text-base' };
 
@@ -56,7 +58,7 @@ export const Acciones = ({ children }) => <div className="-mr-2 flex w-full item
 
 export const claseInput = (error, extra = '') => cn(
   'mt-1.5 block h-[42px] w-full rounded-control border bg-white px-3 text-[15px] text-slate-950 placeholder:text-slate-500',
-  'shadow-[0_1px_2px_rgb(15_24_48/0.04)] transition-[border-color,box-shadow] duration-150 ease-out focus:outline-none focus:ring-[3px]',
+  'shadow-[0_1px_2px_rgb(10_20_40/0.04)] transition-[border-color,box-shadow] duration-150 ease-out focus:outline-none focus:ring-[3px]',
   'disabled:bg-slate-100 disabled:text-slate-500 disabled:shadow-none',
   error ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : 'border-slate-300 hover:border-slate-400 focus:border-marca-500 focus:ring-marca-500/20',
   extra,
@@ -114,7 +116,7 @@ export const Pestanas = ({ valor, onCambio, opciones, etiqueta, className }) => 
     {opciones.map((o) => (
       <button key={o.valor} type="button" role="tab" aria-selected={valor === o.valor} onClick={() => onCambio(o.valor)}
         className={cn('inline-flex min-h-[36px] shrink-0 items-center gap-2 rounded-lg px-3.5 text-sm font-semibold transition-[background-color,color,box-shadow] duration-150',
-          valor === o.valor ? 'bg-white text-slate-950 shadow-[0_1px_3px_rgb(15_24_48/0.16)]' : 'text-slate-600 hover:text-slate-950', foco)}>
+          valor === o.valor ? 'bg-white text-slate-950 shadow-[0_1px_3px_rgb(10_20_40/0.16)]' : 'text-slate-600 hover:text-slate-950', foco)}>
         {o.nombre}{o.cuenta != null && <span className={cn('tabular-nums', valor === o.valor ? 'text-marca-700' : 'text-slate-500')}>{o.cuenta}</span>}
       </button>
     ))}

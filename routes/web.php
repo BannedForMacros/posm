@@ -522,13 +522,7 @@ Route::prefix('api/unidades-medida')->group(function () {
     /**
      * ARTÍCULOS — requieren sesión: los datos son por empresa (ruc)
      */
-    Route::get('/articulos', function () {
-        return Inertia::render('Articulos');
-    })->name('articulos');
-
-    Route::get('/articulos/{id}', function ($id) {
-        return Inertia::render('ArticuloDetalle', ['id' => $id]);
-    })->name('articulos.detalle');
+    Route::redirect('/articulos', '/articulos-manage')->name('articulos');
 
     Route::prefix('api/articulos')->group(function () {
         Route::get('/', [ArticuloController::class, 'index'])

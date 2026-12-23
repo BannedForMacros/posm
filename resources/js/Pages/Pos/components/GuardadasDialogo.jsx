@@ -128,7 +128,7 @@ const GuardadasDialogo = ({ abiertaId, onAbrir, onCambio, onCerrar }) => {
               <button key={t.tipo} type="button" role="tab" aria-selected={tipo === t.tipo}
                 onClick={() => { setTipo(t.tipo); setError(''); }}
                 className={cn('h-11 rounded-lg text-[15px] font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-600',
-                  tipo === t.tipo ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-white hover:text-slate-950')}>
+                  tipo === t.tipo ? 'bg-white text-slate-950 shadow-[0_1px_3px_rgb(15_24_48/0.18)]' : 'text-slate-700 hover:text-slate-950')}>
                 {t.texto}{listas[t.tipo]?.length > 0 && ` (${listas[t.tipo].length})`}
               </button>
             ))}

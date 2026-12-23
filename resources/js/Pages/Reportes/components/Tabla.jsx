@@ -1,8 +1,8 @@
-// Tabla de cifras: se ordena por columna, suma al pie y en el celular pasa a lista.
+// Tabla de cifras con el aspecto de la del kit, que además suma al pie y en el celular pasa a lista. Va de borde a borde.
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, SearchX } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Boton } from '@/Pages/Caja/components/comunes';
+import { Boton, Vacio, foco } from '@/Components/kit';
 import { numero, porcentaje, soles } from '../utils/reportes';
 
 const mostrar = (c, f) => {
@@ -15,11 +15,11 @@ const mostrar = (c, f) => {
 };
 const esCifra = (c) => c.tipo === 'soles' || c.tipo === 'numero';
 
-/** Porcentaje con su barra: se compara de un vistazo sin perder la cifra. */
-export const Proporcion = ({ valor }) => (
+/** Porcentaje con su barra: se compara de un vistazo sin perder la cifra. `barra` = largo, si no es el mismo porcentaje. */
+export const Proporcion = ({ valor, barra = valor }) => (
   <span className="flex items-center gap-3">
-    <span className="h-2 min-w-[48px] flex-1 overflow-hidden rounded-full bg-marca-100" aria-hidden="true">
-      <span className="block h-full rounded-full bg-marca-600" style={{ width: `${Math.min(100, valor)}%` }} />
+    <span className="h-2 min-w-[48px] flex-1 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+      <span className="block h-full rounded-full bg-marca-600" style={{ width: `${Math.min(100, barra)}%` }} />
     </span>
     <span className="w-16 shrink-0 text-right tabular-nums">{porcentaje(valor)}</span>
   </span>
@@ -40,7 +40,7 @@ const Tabla = ({ columnas, filas, nombre, vacio, ordenar = true, porPagina = 25,
     return [...filas].sort((a, b) => orden.sentido * (typeof v(a) === 'number' && typeof v(b) === 'number' ? v(a) - v(b) : String(v(a)).localeCompare(String(v(b)), 'es')));
   }, [filas, orden]);
 
-  if (!filas.length) return <p className="py-8 text-center text-base text-slate-600">{vacio}</p>;
+  if (!filas.length) return <div className="border-t border-slate-200"><Vacio icono={SearchX} titulo="Nada que mostrar" detalle={vacio} className="py-10" /></div>;
 
   const enPantalla = ordenadas.slice(0, visibles);
   const llave = (f, i) => (claveFila ? claveFila(f) : i);
@@ -52,32 +52,32 @@ const Tabla = ({ columnas, filas, nombre, vacio, ordenar = true, porPagina = 25,
   return (
     <>
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full border-collapse text-[15px] text-slate-950">
+        <table className="w-full border-collapse text-slate-950">
           <caption className="sr-only">{nombre}</caption>
           <thead>
-            <tr className="border-b border-slate-300">
+            <tr className="border-y border-slate-200 bg-slate-50">
               {columnas.map((c) => {
                 const activa = orden?.clave === c.clave;
                 const Flecha = orden?.sentido === 1 ? ArrowUp : ArrowDown;
                 return (
                   <th key={c.clave} scope="col" style={{ width: c.ancho }} aria-sort={activa ? (orden.sentido === 1 ? 'ascending' : 'descending') : undefined}
-                    className={cn('px-3 align-bottom font-semibold text-slate-600 first:pl-0 last:pr-0', c.soloAncha && 'hidden xl:table-cell', esCifra(c) ? 'text-right' : 'text-left')}>
+                    className={cn('px-3 text-sm font-semibold text-slate-600 first:pl-5 last:pr-5', c.soloAncha && 'hidden xl:table-cell', esCifra(c) ? 'text-right' : 'text-left')}>
                     {ordenar && c.orden !== false ? (
                       <button type="button" onClick={() => alternar(c)}
-                        className={cn('inline-flex min-h-[44px] items-center gap-1 rounded text-left hover:text-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-500', esCifra(c) && 'flex-row-reverse text-right', activa && 'text-slate-950')}>
+                        className={cn('inline-flex min-h-[44px] items-center gap-1 rounded text-left leading-tight hover:text-slate-950', foco, esCifra(c) && 'flex-row-reverse text-right', activa && 'text-slate-950')}>
                         {c.titulo}<Flecha className={cn('h-4 w-4 shrink-0', !activa && 'invisible')} aria-hidden="true" />
                       </button>
-                    ) : <span className="inline-flex min-h-[44px] items-center">{c.titulo}</span>}
+                    ) : <span className="inline-flex min-h-[44px] items-center leading-tight">{c.titulo}</span>}
                   </th>
                 );
               })}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200">
+          <tbody className="divide-y divide-slate-100">
             {enPantalla.map((f, i) => (
-              <tr key={llave(f, i)} className="transition-colors duration-150 hover:bg-slate-50">
+              <tr key={llave(f, i)} className="transition-colors duration-150 hover:bg-marca-50/50">
                 {columnas.map((c) => (
-                  <td key={c.clave} className={cn('h-12 px-3 py-2 first:pl-0 last:pr-0', c.soloAncha && 'hidden xl:table-cell', esCifra(c) && 'whitespace-nowrap text-right tabular-nums', c === titulo && 'font-medium', c.principal && 'font-semibold')}>
+                  <td key={c.clave} className={cn('h-[52px] px-3 py-2 first:pl-5 last:pr-5', c.soloAncha && 'hidden xl:table-cell', esCifra(c) && 'whitespace-nowrap text-right tabular-nums', c === titulo && 'font-medium', c.principal && 'font-semibold')}>
                     {mostrar(c, f)}
                   </td>
                 ))}
@@ -86,9 +86,9 @@ const Tabla = ({ columnas, filas, nombre, vacio, ordenar = true, porPagina = 25,
           </tbody>
           {conTotal && (
             <tfoot>
-              <tr className="border-t-2 border-slate-300 font-semibold">
+              <tr className="border-t border-slate-300 bg-slate-50 font-semibold">
                 {columnas.map((c, i) => (
-                  <td key={c.clave} className={cn('h-12 px-3 first:pl-0 last:pr-0', c.soloAncha && 'hidden xl:table-cell', esCifra(c) && 'whitespace-nowrap text-right tabular-nums')}>{i === 0 ? 'Total' : c.total}</td>
+                  <td key={c.clave} className={cn('h-[52px] px-3 first:pl-5 last:pr-5', c.soloAncha && 'hidden xl:table-cell', esCifra(c) && 'whitespace-nowrap text-right tabular-nums')}>{i === 0 ? 'Total' : c.total}</td>
                 ))}
               </tr>
             </tfoot>
@@ -96,9 +96,9 @@ const Tabla = ({ columnas, filas, nombre, vacio, ordenar = true, porPagina = 25,
         </table>
       </div>
 
-      <ul className="divide-y divide-slate-200 text-[15px] md:hidden">
+      <ul className="divide-y divide-slate-100 border-t border-slate-200 md:hidden">
         {enPantalla.map((f, i) => (
-          <li key={llave(f, i)} className="py-3">
+          <li key={llave(f, i)} className="px-5 py-3.5">
             <div className="flex items-start justify-between gap-4">
               <p className="min-w-0 break-words text-base font-semibold text-slate-950">{mostrar(titulo, f)}</p>
               {principal && <p className="shrink-0 text-base font-semibold tabular-nums text-slate-950">{mostrar(principal, f)}</p>}
@@ -114,14 +114,14 @@ const Tabla = ({ columnas, filas, nombre, vacio, ordenar = true, porPagina = 25,
           </li>
         ))}
         {conTotal && principal?.total !== undefined && (
-          <li className="flex justify-between gap-4 border-t-2 border-slate-300 py-3 text-base font-semibold text-slate-950"><span>Total</span><span className="tabular-nums">{principal.total}</span></li>
+          <li className="flex justify-between gap-4 bg-slate-50 px-5 py-3.5 text-base font-semibold text-slate-950"><span>Total</span><span className="tabular-nums">{principal.total}</span></li>
         )}
       </ul>
 
       {filas.length > visibles && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[15px] text-slate-600">{numero(visibles)} de {numero(filas.length)}</p>
-          <Boton icono={ChevronDown} onClick={() => setVisibles((v) => v + porPagina * 2)}>Ver más</Boton>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-3">
+          <p className="text-sm tabular-nums text-slate-600">{numero(visibles)} de {numero(filas.length)}</p>
+          <Boton tamano="sm" icono={ChevronDown} onClick={() => setVisibles((v) => v + porPagina * 2)}>Ver más</Boton>
         </div>
       )}
     </>

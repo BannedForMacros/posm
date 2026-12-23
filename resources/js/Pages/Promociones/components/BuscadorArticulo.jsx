@@ -1,10 +1,11 @@
 // Elige un artículo buscándolo en el servidor: sirve igual con 20 artículos que con 20 mil.
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
+import { Boton, TextoError, claseInput } from '@/Components/kit';
 import { cn } from '@/lib/utils';
 import { formatoSoles } from '@/Pages/Ventas/utils/venta';
-import { Boton, TextoError, claseInput } from '@/Pages/Caja/components/comunes';
 import { pedir } from '@/Pages/Caja/utils/caja';
+import { FotoArticulo } from '@/Pages/Compras/components/Lista';
 
 const BuscadorArticulo = ({ articulo, error, onElegir }) => {
   const [texto, setTexto] = useState('');
@@ -53,15 +54,14 @@ const BuscadorArticulo = ({ articulo, error, onElegir }) => {
   if (articulo) {
     return (
       <div>
-        <p className="text-[15px] font-medium text-slate-700">Artículo</p>
-        <div className="mt-1 flex items-center justify-between gap-3 rounded-lg bg-slate-100 py-2 pl-4 pr-2">
-          <div className="min-w-0 text-[15px]">
-            <p className="break-words text-base font-semibold text-slate-950">{articulo.nombre}</p>
-            <p className="text-slate-600">
-              {articulo.codigo ? `Código ${articulo.codigo}. ` : ''}{articulo.precio > 0 ? `Precio normal ${formatoSoles(articulo.precio)}` : 'Aún no tiene precio'}
-            </p>
+        <p className="text-sm font-medium text-slate-800">Artículo</p>
+        <div className="mt-1.5 flex items-center gap-3 rounded-control border border-slate-300 p-2.5">
+          <FotoArticulo nombre={articulo.nombre} className="h-11 w-11" />
+          <div className="min-w-0 flex-1">
+            <p className="break-words font-semibold leading-snug text-slate-950">{articulo.nombre}</p>
+            <p className="text-sm text-slate-600">{articulo.codigo ? `Código ${articulo.codigo}, ` : ''}{articulo.precio > 0 ? `precio normal ${formatoSoles(articulo.precio)}` : 'aún sin precio'}</p>
           </div>
-          <Boton className="shrink-0" onClick={() => { cambiando.current = true; onElegir(null); }}>Cambiar</Boton>
+          <Boton tamano="sm" className="shrink-0" onClick={() => { cambiando.current = true; onElegir(null); }}>Cambiar</Boton>
         </div>
         <TextoError>{error}</TextoError>
       </div>
@@ -70,8 +70,8 @@ const BuscadorArticulo = ({ articulo, error, onElegir }) => {
 
   return (
     <div>
-      <label htmlFor={id} className="text-[15px] font-medium text-slate-700">Artículo</label>
-      <div className="relative mt-1">
+      <label htmlFor={id} className="text-sm font-medium text-slate-800">Artículo</label>
+      <div className="relative mt-1.5">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-500" aria-hidden="true" />
         <input ref={inputRef} id={id} type="search" value={texto} autoComplete="off" role="combobox" aria-expanded={filas.length > 0}
           aria-controls={`${id}-lista`} aria-activedescendant={filas.length ? `${id}-${marcado}` : undefined} aria-invalid={Boolean(error)}
@@ -79,7 +79,7 @@ const BuscadorArticulo = ({ articulo, error, onElegir }) => {
           onChange={(e) => setTexto(e.target.value)} onKeyDown={teclas} />
       </div>
       <TextoError>{error}</TextoError>
-      <div role="status" className="text-[15px] text-slate-600">
+      <div role="status" className="text-sm text-slate-600">
         {estado === 'buscando' && filas.length === 0 && <p className="py-3">Buscando…</p>}
         {estado === 'listo' && filas.length === 0 && <p className="py-3">Ningún artículo activo coincide con “{texto.trim()}”.</p>}
         {estado === 'error' && <p className="py-3 text-red-700">{resultado.mensaje}</p>}
@@ -87,19 +87,20 @@ const BuscadorArticulo = ({ articulo, error, onElegir }) => {
       {filas.length > 0 && (
         <>
           <ul id={`${id}-lista`} role="listbox" aria-label="Artículos encontrados"
-            className={cn('mt-2 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-300 transition-opacity duration-150', estado === 'buscando' && 'opacity-60')}>
+            className={cn('mt-2 max-h-64 overflow-y-auto rounded-control border border-slate-300 p-1 transition-opacity duration-150', estado === 'buscando' && 'opacity-60')}>
             {filas.map((a, i) => (
               <li key={a.codarticulo} id={`${id}-${i}`} role="option" aria-selected={i === marcado} onClick={() => elegir(a)} onMouseMove={() => setMarcado(i)}
-                className={cn('flex min-h-[52px] cursor-pointer items-center justify-between gap-3 px-3 py-2 text-[15px]', i === marcado && 'bg-marca-50')}>
-                <span className="min-w-0">
+                className={cn('flex min-h-[52px] cursor-pointer items-center gap-3 rounded-lg px-2.5 py-1.5', i === marcado && 'bg-marca-50')}>
+                <FotoArticulo nombre={a.nombre} className="h-9 w-9" />
+                <span className="min-w-0 flex-1">
                   <span className="block break-words font-medium text-slate-950">{a.nombre}</span>
-                  <span className="block text-slate-600">{a.codigo ?? a.codarticulo}</span>
+                  <span className="block text-sm text-slate-600">Código {a.codigo ?? a.codarticulo}</span>
                 </span>
                 <span className="shrink-0 whitespace-nowrap tabular-nums text-slate-700">{a.precio > 0 ? formatoSoles(a.precio) : 'Sin precio'}</span>
               </li>
             ))}
           </ul>
-          {filas.length === 20 && <p className="mt-1.5 text-[15px] text-slate-600">Se muestran los primeros 20. Escribe más para encontrarlo.</p>}
+          {filas.length === 20 && <p className="mt-1.5 text-sm text-slate-600">Se muestran los primeros 20. Escribe más para encontrarlo.</p>}
         </>
       )}
     </div>

@@ -28,7 +28,7 @@ const CarritoMovil = ({ abierto, onAbrir, onCerrar, ...carrito }) => {
           <ShoppingCart className="h-5 w-5" /> {formatoCantidad(unidades)}
         </button>
         <button type="button" onClick={lineas.length ? onCobrar : onAbrir}
-          className={cn('h-14 flex-1 rounded-xl text-xl font-bold tabular-nums', lineas.length ? 'bg-marca-600 text-white active:bg-marca-700' : 'bg-slate-200 text-slate-600', foco)}>
+          className={cn('h-14 flex-1 rounded-xl text-xl font-bold tabular-nums', lineas.length ? 'bg-acento-500 text-tinta-950 active:bg-acento-400' : 'bg-slate-200 text-slate-600', foco)}>
           {lineas.length ? `Cobrar ${formatoSoles(calculo.total)}` : 'Venta vacía'}
         </button>
       </div>
@@ -47,7 +47,7 @@ const CarritoMovil = ({ abierto, onAbrir, onCerrar, ...carrito }) => {
             <Carrito
               {...carrito}
               encabezado={(
-                <div className="flex h-14 shrink-0 items-center justify-between bg-slate-950 pl-4 pr-1.5 text-white">
+                <div className="flex h-14 shrink-0 items-center justify-between bg-tinta-950 pl-4 pr-1.5 text-white">
                   <h2 className="text-lg font-bold">Venta en curso</h2>
                   <button ref={cerrarRef} type="button" onClick={onCerrar}
                     className="inline-flex h-11 items-center gap-1.5 rounded-lg px-3 text-[15px] font-medium hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-400">

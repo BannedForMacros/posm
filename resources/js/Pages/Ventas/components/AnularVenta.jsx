@@ -1,13 +1,12 @@
 // Anular la venta completa: qué va a pasar, el motivo y, si hace falta, el PIN.
 import React, { useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { AvisoError, Boton } from '@/Pages/Caja/components/comunes';
+import { AvisoError, Boton } from '@/Components/kit';
 import { pedir } from '@/Pages/Caja/utils/caja';
 import { formatoSoles } from '../utils/venta';
 import { comprobante, datosVenta, enPalabras } from '../utils/ventas';
 import Motivo from './Motivo';
-import { AbrirCaja, Pie, claseAnular } from './Piezas';
+import { AbrirCaja, Pie } from './Piezas';
 
 const MOTIVOS = ['Producto equivocado', 'El cliente ya no lo quiso', 'Se cobró dos veces', 'Comprobante equivocado'];
 
@@ -41,10 +40,10 @@ const AnularVenta = ({ venta, estado, autorizar, onVolver, onHecho, onCambioAfue
 
   return (
     <form onSubmit={enviar} noValidate>
-      <div className="space-y-5 p-4 sm:p-5">
+      <div className="space-y-5 p-5">
         <div>
           <p className="text-base text-slate-700">Vas a anular {comprobante(venta)} por <strong className="font-semibold text-slate-950">{formatoSoles(venta.TOTAL_VENTA)}</strong>. No se puede deshacer.</p>
-          <ul className="mt-3 list-disc space-y-1.5 pl-5 text-base text-slate-950 marker:text-slate-400">
+          <ul className="mt-3 list-disc space-y-1.5 rounded-tarjeta bg-slate-50 py-3.5 pl-9 pr-4 text-slate-950 marker:text-slate-500">
             {estado.efectivo > 0 && <li>Entrega al cliente <strong>{formatoSoles(estado.efectivo)} en efectivo</strong>.{estado.exige_turno && ' El turno de esta venta ya cerró: se anota como retiro en tu caja.'}</li>}
             {otros.length > 0 && <li>Devuelve también <strong>{enPalabras(otros)}</strong>. Hazlo tú: el sistema no mueve ese dinero.</li>}
             {credito > 0 && <li>La deuda de {formatoSoles(credito)} queda sin efecto.</li>}
@@ -58,7 +57,7 @@ const AnularVenta = ({ venta, estado, autorizar, onVolver, onHecho, onCambioAfue
       </div>
       <Pie>
         <Boton icono={ArrowLeft} className="grow sm:grow-0" onClick={onVolver} disabled={enviando}>Volver</Boton>
-        <Boton type="submit" disabled={enviando || sinCaja} className={cn('grow sm:grow-0', claseAnular)}>{enviando ? 'Anulando…' : 'Anular la venta'}</Boton>
+        <Boton type="submit" variante="peligro" cargando={enviando} disabled={sinCaja} className="grow sm:grow-0">{enviando ? 'Anulando…' : 'Anular la venta'}</Boton>
       </Pie>
     </form>
   );

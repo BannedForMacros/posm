@@ -31,7 +31,7 @@ const Nota = ({ nota, onCerrar }) => {
     return () => clearTimeout(t);
   }, [nota.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <motion.li layout={!quieto} initial={quieto ? false : { opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+    <motion.li layout={!quieto} initial={quieto ? false : { opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       role={nota.tono === 'error' ? 'alert' : 'status'} className="pointer-events-auto flex w-full items-start gap-3 rounded-xl bg-tinta-900 py-3 pl-4 pr-2 text-[15px] text-white shadow-flotante">
       <Icono className={cn('mt-0.5 h-5 w-5 shrink-0', color)} aria-hidden="true" />
       <span className="min-w-0 flex-1 whitespace-pre-line break-words py-px">{nota.texto}</span>
@@ -62,7 +62,7 @@ export const Mensajes = () => {
         </Confirmar>
       )}
       {createPortal(
-        <ul className="pointer-events-none fixed inset-x-4 bottom-4 z-[1000] flex flex-col gap-2 sm:left-auto sm:right-6 sm:w-96"><AnimatePresence>{notas.map((n) => <Nota key={n.id} nota={n} onCerrar={() => setNotas((l) => l.filter((x) => x.id !== n.id))} />)}</AnimatePresence></ul>,
+        <ul className="pointer-events-none fixed inset-x-4 top-[72px] z-[1000] flex flex-col gap-2 sm:left-auto sm:right-6 sm:w-96"><AnimatePresence>{notas.map((n) => <Nota key={n.id} nota={n} onCerrar={() => setNotas((l) => l.filter((x) => x.id !== n.id))} />)}</AnimatePresence></ul>,
         document.body,
       )}
     </>

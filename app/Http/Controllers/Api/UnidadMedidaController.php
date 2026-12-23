@@ -106,7 +106,7 @@ class UnidadMedidaController extends Controller
         if ($articulos > 0 || $precios > 0) {
             return response()->json([
                 'message' => $articulos > 0
-                    ? "No se puede eliminar: la usan {$articulos} artículo(s). Cámbiales la unidad o desactívala."
+                    ? "No se puede eliminar: ".($articulos === 1 ? 'la usa un artículo. Cámbiale' : "la usan {$articulos} artículos. Cámbiales")." la unidad o desactívala."
                     : 'No se puede eliminar: la usan precios de una lista. Desactívala en su lugar.',
             ], 422);
         }

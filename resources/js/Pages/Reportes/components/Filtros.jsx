@@ -1,11 +1,11 @@
 // Periodo, caja y cajero. Se aplican al instante a todas las secciones.
 import React from 'react';
+import { Pestanas, claseInput, claseTarjeta } from '@/Components/kit';
 import { cn } from '@/lib/utils';
-import { claseInput } from '@/Pages/Caja/components/comunes';
 import { hoy, periodos } from '../utils/reportes';
 
 const Campo = ({ etiqueta, children }) => (
-  <label className="block min-w-0 text-[15px] font-medium text-slate-700">{etiqueta}{children}</label>
+  <label className="block min-w-0 text-sm font-medium text-slate-800">{etiqueta}{children}</label>
 );
 
 const Filtros = ({ filtros, opciones, onCambio }) => {
@@ -17,22 +17,14 @@ const Filtros = ({ filtros, opciones, onCambio }) => {
     if (f.desde > f.hasta) f[campo === 'desde' ? 'hasta' : 'desde'] = v;
     onCambio(f);
   };
+  const rangos = periodos();
 
   return (
-    <div className="space-y-4 rounded-xl bg-white p-4 shadow-sm sm:p-6">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Periodo">
-        {periodos().map((p) => {
-          const activo = p.desde === filtros.desde && p.hasta === filtros.hasta;
-          return (
-            <button key={p.clave} type="button" aria-pressed={activo} onClick={() => onCambio({ ...filtros, desde: p.desde, hasta: p.hasta })}
-              className={cn('min-h-[44px] flex-1 whitespace-nowrap rounded-lg px-4 sm:flex-none text-[15px] font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-500 focus-visible:ring-offset-2',
-                activo ? 'bg-slate-950 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')}>
-              {p.nombre}
-            </button>
-          );
-        })}
-      </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <section aria-label="Filtros" className={cn(claseTarjeta, 'flex flex-wrap items-end gap-x-6 gap-y-4 p-4 sm:px-5')}>
+      <Pestanas etiqueta="Periodo" className="w-full xl:w-auto" valor={rangos.find((p) => p.desde === filtros.desde && p.hasta === filtros.hasta)?.clave}
+        opciones={rangos.map((p) => ({ valor: p.clave, nombre: p.nombre }))}
+        onCambio={(clave) => { const p = rangos.find((r) => r.clave === clave); onCambio({ ...filtros, desde: p.desde, hasta: p.hasta }); }} />
+      <div className="grid min-w-0 flex-1 basis-full grid-cols-2 gap-3 md:grid-cols-4 xl:basis-0">
         <Campo etiqueta="Desde"><input type="date" value={filtros.desde} max={hoy()} onChange={fecha('desde')} className={claseInput(false)} /></Campo>
         <Campo etiqueta="Hasta"><input type="date" value={filtros.hasta} max={hoy()} onChange={fecha('hasta')} className={claseInput(false)} /></Campo>
         <Campo etiqueta="Caja">
@@ -48,7 +40,7 @@ const Filtros = ({ filtros, opciones, onCambio }) => {
           </select>
         </Campo>
       </div>
-    </div>
+    </section>
   );
 };
 

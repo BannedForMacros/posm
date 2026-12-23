@@ -1,15 +1,52 @@
-// Familias y subfamilias de la empresa activa.
+// Familias y subfamilias de la empresa activa: cada familia con las suyas y cuántos artículos tiene.
 import React, { useMemo, useState } from 'react';
-import MainLayout from '@/Layouts/MainLayout';
-import DataTable from 'react-data-table-component';
-import IconButton from '@/Components/ui/IconButton';
-import { Plus, Edit, Trash2, Search, FolderTree, CornerDownRight } from 'lucide-react';
+import { FolderTree, Pencil, Plus, SearchX, Trash2 } from 'lucide-react';
+import { Acciones, AvisoError, Boton, BotonIcono, Buscador, Entrada, Esqueleto, Ilustracion, ListaConTabla, Pagina, Vacio, ilustracionDe } from '@/Components/kit';
+import { foco } from '@/Components/kit/base';
+import { cn } from '@/lib/utils';
+import { contar } from '@/Pages/ArticuloManage/utils/articulo';
+import { useArticulos } from '@/Pages/ArticuloManage/hooks/useArticulos';
 import { useFamilias } from './hooks/useFamilias';
 import { CreateModal } from './components/CreateModal';
-import { customStyles } from './styles/tableStyles';
+
+const ficha = 'inline-flex min-h-[36px] max-w-full items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors duration-150';
+
+const Familia = ({ familia, subfamilias, articulos, onEditar, onAgregar, onEliminar }) => {
+  const total = articulos.length;
+  const enSub = (cod) => articulos.filter((a) => a.codsubfamilia === cod.slice(3)).length;
+  // El dibujo sale del nombre de la familia o, si no dice nada, del de sus subfamilias.
+  const dibujo = ilustracionDe(familia.familia, subfamilias.map((s) => s.subfamilia).join(' '));
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 px-5 py-4 transition-colors duration-150 hover:bg-slate-50/70 lg:grid-cols-[minmax(220px,300px)_minmax(0,1fr)_auto]">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-slate-100"><Ilustracion tipo={dibujo} className="h-9 w-9" /></span>
+        <div className="min-w-0">
+          <h2 className="break-words font-semibold leading-snug text-slate-950">{familia.familia}</h2>
+          <p className="text-sm text-slate-600">Código {familia.codfamilia} · {total ? contar(total, 'artículo') : 'sin artículos'}</p>
+        </div>
+      </div>
+      <div className="col-span-2 flex flex-wrap gap-2 lg:order-none lg:col-span-1 max-lg:order-last">
+        {subfamilias.map((s) => (
+          <button key={s.codfamilia} type="button" onClick={() => onEditar(s)} title={`Editar ${s.subfamilia}`} className={cn(ficha, 'bg-slate-100 text-slate-800 hover:bg-marca-50 hover:text-marca-800', foco)}>
+            <span className="truncate">{s.subfamilia}</span>
+            <span className="tabular-nums text-slate-600" aria-label={contar(enSub(s.codfamilia), 'artículo')}>{enSub(s.codfamilia)}</span>
+          </button>
+        ))}
+        <button type="button" onClick={onAgregar} aria-label={`Agregar subfamilia a ${familia.familia}`} className={cn(ficha, 'border border-dashed border-slate-300 text-slate-700 hover:border-marca-500 hover:text-marca-700', foco)}>
+          <Plus className="h-4 w-4" aria-hidden="true" />Subfamilia
+        </button>
+      </div>
+      <Acciones>
+        <BotonIcono icono={Pencil} etiqueta={`Editar ${familia.familia}`} onClick={() => onEditar(familia)} />
+        <BotonIcono icono={Trash2} etiqueta={`Eliminar ${familia.familia}`} tono="peligro" onClick={() => onEliminar(familia)} />
+      </Acciones>
+    </li>
+  );
+};
 
 const Familias = () => {
   const { familias, loading, error, fetchFamilias, crearFamilia, actualizarFamilia, eliminarFamilia } = useFamilias();
+  const { articulos } = useArticulos();
   const [busqueda, setBusqueda] = useState('');
   const [modal, setModal] = useState({ abierto: false, editar: null, padre: null });
 
@@ -19,137 +56,65 @@ const Familias = () => {
     [familias]
   );
 
-  // Orden jerárquico: cada familia seguida de sus subfamilias.
-  const filas = useMemo(() => {
+  // Cada familia con sus subfamilias. Si solo coincide una subfamilia, se muestra su familia con esa sola.
+  const grupos = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    return [...familias]
-      .sort((a, b) => a.codfamilia.localeCompare(b.codfamilia))
-      .filter((f) => !q || [f.codfamilia, f.familia, f.subfamilia].some((v) => String(v ?? '').toLowerCase().includes(q)));
-  }, [familias, busqueda]);
+    const coincide = (...v) => v.some((x) => String(x ?? '').toLowerCase().includes(q));
+    return padres.map((familia) => {
+      const hijas = familias.filter((f) => f.codfamilia.length === 6 && f.codfamilia.startsWith(familia.codfamilia))
+        .sort((a, b) => String(a.subfamilia).localeCompare(String(b.subfamilia), 'es', { sensitivity: 'base' }));
+      if (!q || coincide(familia.familia, familia.codfamilia)) return { familia, hijas };
+      const halladas = hijas.filter((h) => coincide(h.subfamilia, h.codfamilia));
+      return halladas.length ? { familia, hijas: halladas } : null;
+    }).filter(Boolean);
+  }, [padres, familias, busqueda]);
 
   const abrir = (cfg = {}) => setModal({ abierto: true, editar: null, padre: null, ...cfg });
-  const cerrar = () => setModal({ abierto: false, editar: null, padre: null });
-
-  const columns = [
-    {
-      name: 'Código',
-      selector: (r) => r.codfamilia,
-      width: '120px',
-      cell: (r) => <span className="font-mono text-sm tabular-nums">{r.codfamilia}</span>,
-    },
-    {
-      name: 'Nombre',
-      grow: 3,
-      cell: (r) =>
-        r.codfamilia.length === 6 ? (
-          <span className="flex items-center gap-2 pl-4 text-gray-700">
-            <CornerDownRight className="h-4 w-4 text-gray-400" />
-            {r.subfamilia}
-          </span>
-        ) : (
-          <span className="font-semibold text-gray-900">{r.familia}</span>
-        ),
-    },
-    {
-      name: 'Tipo',
-      width: '140px',
-      cell: (r) =>
-        r.codfamilia.length === 6 ? (
-          <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600">Subfamilia</span>
-        ) : (
-          <span className="rounded-full bg-marca-100 px-2.5 py-0.5 text-xs font-medium text-marca-700">Familia</span>
-        ),
-    },
-    {
-      name: 'Acciones',
-      width: '170px',
-      cell: (r) => (
-        <div className="flex gap-2">
-          {r.codfamilia.length === 3 && (
-            <IconButton icon={Plus} label="Agregar subfamilia" variant="success" size="sm" onClick={() => abrir({ padre: r.codfamilia })} />
-          )}
-          <IconButton icon={Edit} label="Editar" variant="warning" size="sm" onClick={() => abrir({ editar: r })} />
-          <IconButton icon={Trash2} label="Eliminar" variant="danger" size="sm" onClick={() => eliminarFamilia(r)} />
-        </div>
-      ),
-    },
-  ];
-
-  const vacio = (
-    <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <FolderTree className="h-10 w-10 text-gray-300" />
-      {busqueda ? (
-        <p className="text-gray-500">Nada coincide con “{busqueda}”.</p>
-      ) : (
-        <>
-          <p className="text-gray-500">Aún no hay familias. Créalas para clasificar tus artículos.</p>
-          <IconButton icon={Plus} label="Crear la primera" variant="primary" size="md" onClick={() => abrir()} />
-        </>
-      )}
-    </div>
-  );
+  const cerrar = () => setModal((m) => ({ ...m, abierto: false }));
+  const subfamilias = familias.length - padres.length;
+  const sinFamilia = articulos.filter((a) => !a.codfamilia).length;
 
   return (
-    <MainLayout>
-      <div className="w-full rounded-xl bg-white p-6 shadow-sm">
-        <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-800">Familias</h1>
-            <p className="text-sm text-gray-500 tabular-nums">
-              {loading ? 'Cargando…' : `${padres.length} familia(s) · ${familias.length - padres.length} subfamilia(s)`}
-            </p>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <input
-                type="search"
-                className="h-10 w-full rounded-lg border border-gray-300 pl-9 pr-3 text-sm focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/40 sm:w-72"
-                placeholder="Buscar familia o subfamilia"
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-              />
-            </div>
-            <IconButton icon={Plus} label="Nueva familia" variant="primary" size="md" onClick={() => abrir()} />
-          </div>
+    <Pagina titulo="Familias" descripcion="Agrupa tus artículos para encontrarlos rápido. Toca una subfamilia para cambiarla."
+      acciones={<Boton variante="primario" icono={Plus} onClick={() => abrir()} className="max-sm:w-full">Nueva familia</Boton>}>
+      <AvisoError onReintentar={fetchFamilias}>{error}</AvisoError>
+
+      <ListaConTabla
+        filtros={<Buscador valor={busqueda} onCambio={setBusqueda} placeholder="Buscar familia o subfamilia" />}
+        resumen={loading ? null : `${contar(padres.length, 'familia')} · ${contar(subfamilias, 'subfamilia')}${sinFamilia ? ` · ${contar(sinFamilia, 'artículo')} sin familia` : ''}`}
+      >
+        <div className="border-t border-slate-200">
+          {loading ? (
+            <div className="space-y-3 p-5" role="status" aria-label="Cargando">{Array.from({ length: 5 }).map((_, i) => <Esqueleto key={i} className="h-14" />)}</div>
+          ) : grupos.length ? (
+            <Entrada>
+              <ul className="divide-y divide-slate-100">
+                {grupos.map(({ familia, hijas }) => (
+                  <Familia key={familia.codfamilia} familia={familia} subfamilias={hijas} articulos={articulos.filter((a) => a.codfamilia === familia.codfamilia)}
+                    onEditar={(fila) => abrir({ editar: fila })} onAgregar={() => abrir({ padre: familia.codfamilia })} onEliminar={eliminarFamilia} />
+                ))}
+              </ul>
+            </Entrada>
+          ) : busqueda.trim() ? (
+            <Vacio icono={SearchX} titulo="Sin coincidencias" detalle="Prueba con otra palabra." />
+          ) : !error && (
+            <Vacio icono={FolderTree} titulo="Aún no hay familias" detalle="Empieza por las grandes, como Abarrotes o Limpieza; luego agrega subfamilias si las necesitas.">
+              <Boton variante="primario" icono={Plus} onClick={() => abrir()}>Crear la primera familia</Boton>
+            </Vacio>
+          )}
         </div>
+      </ListaConTabla>
 
-        {error && (
-          <div className="mb-4 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            <span>{error}</span>
-            <button type="button" className="font-semibold underline" onClick={fetchFamilias}>Reintentar</button>
-          </div>
-        )}
-
-        <DataTable
-          columns={columns}
-          data={filas}
-          customStyles={customStyles}
-          progressPending={loading}
-          progressComponent={
-            <div className="w-full space-y-2 p-4">
-              {Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-10 animate-pulse rounded bg-gray-100" />)}
-            </div>
-          }
-          noDataComponent={vacio}
-          pagination
-          paginationPerPage={50}
-          paginationRowsPerPageOptions={[50, 100, 200]}
-          fixedHeader
-          fixedHeaderScrollHeight="65vh"
-          highlightOnHover
-        />
-
-        <CreateModal
-          isOpen={modal.abierto}
-          onClose={cerrar}
-          editar={modal.editar}
-          padre={modal.padre}
-          familias={padres}
-          onGuardar={(datos) => (modal.editar ? actualizarFamilia(modal.editar.codfamilia, datos) : crearFamilia(datos))}
-        />
-      </div>
-    </MainLayout>
+      <CreateModal
+        isOpen={modal.abierto}
+        onClose={cerrar}
+        editar={modal.editar}
+        padre={modal.padre}
+        familias={padres}
+        onEliminar={eliminarFamilia}
+        onGuardar={(datos) => (modal.editar ? actualizarFamilia(modal.editar.codfamilia, datos) : crearFamilia(datos))}
+      />
+    </Pagina>
   );
 };
 

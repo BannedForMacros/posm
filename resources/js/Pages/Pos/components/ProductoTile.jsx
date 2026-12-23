@@ -1,7 +1,8 @@
 // Producto como etiqueta de góndola: nombre arriba, franja de precio abajo. La franja se pone
-// azul cuando el producto ya está en la venta.
+// azul cuando el producto ya está en la venta. Sin foto se usa la ilustración más parecida.
 import React, { memo, useState } from 'react';
 import { cn } from '@/lib/utils';
+import { Ilustracion, ilustracionDe } from '@/Components/kit/ilustraciones';
 import { formatoCantidad, formatoSoles } from '@/Pages/Ventas/utils/venta';
 import { siglaUnidad, tienePrecio } from '../utils/pos';
 import { sinRobarFoco } from './TecladoNumerico';
@@ -23,42 +24,43 @@ const ProductoTile = ({ articulo: a, enCarrito, bloqueado, sinControl, onAgregar
       onMouseDown={sinRobarFoco}
       onClick={() => onAgregar(a)}
       className={cn(
-        'group relative flex min-h-[8.5rem] select-none touch-manipulation flex-col overflow-hidden rounded-xl border bg-white text-left transition-[transform,border-color,box-shadow] duration-150 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 focus-visible:ring-offset-2',
-        bloqueado ? 'cursor-not-allowed border-slate-200 bg-slate-50' : 'border-slate-300 hover:border-marca-600 hover:shadow-md active:scale-[0.97]',
+        'group relative flex select-none touch-manipulation flex-col overflow-hidden rounded-xl border bg-white text-left transition-[transform,border-color,box-shadow] duration-150 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 focus-visible:ring-offset-2',
+        bloqueado ? 'cursor-not-allowed border-slate-200' : 'border-slate-200 shadow-[0_1px_2px_rgb(15_24_48/0.06)] hover:border-marca-500 hover:shadow-[0_10px_22px_-14px_rgb(15_24_48/0.45)] active:scale-[0.97]',
         elegido && 'border-marca-600'
       )}
     >
-      {conFoto && (
+      {conFoto ? (
         <img
           src={a.foto}
           alt=""
           loading="lazy"
           draggable={false}
           onError={() => setFotoRota(a.foto)}
-          className={cn('aspect-[4/3] w-full bg-white object-contain p-1', bloqueado && 'opacity-40 grayscale')}
+          className={cn('h-[92px] w-full bg-white object-contain p-1.5', bloqueado && 'opacity-40 grayscale')}
         />
-      )}
-      <span className={cn('flex flex-1 flex-col px-3 pb-2', conFoto ? 'pt-1' : 'pt-3', elegido && !conFoto && 'pr-12')}>
-        <span className={cn('break-words text-[15px] font-semibold leading-snug', conFoto ? 'line-clamp-2' : 'line-clamp-3', bloqueado ? 'text-slate-500' : 'text-slate-950')}>
-          {a.nombre}
+      ) : (
+        <span className="flex h-[92px] w-full items-center justify-center bg-slate-100/90">
+          <Ilustracion tipo={ilustracionDe(a.nombre, a.familia)} className={cn('h-16 w-16 transition-transform duration-200 ease-salida', bloqueado ? 'opacity-35 grayscale' : 'group-hover:-translate-y-0.5')} />
         </span>
-        {quedan !== null && (
-          <span className={cn('mt-auto pt-1 text-sm tabular-nums', !bloqueado && !sinControl && quedan > 0 && quedan <= POCO_STOCK ? 'font-semibold text-amber-700' : 'text-slate-500')}>
-            {quedan <= 0 ? (elegido ? 'No queda más' : 'Sin stock')
-              : quedan <= POCO_STOCK && !sinControl ? `Quedan ${formatoCantidad(quedan)}${sigla && ` ${sigla}`}`
-                : `Stock ${formatoCantidad(quedan)}${sigla && ` ${sigla}`}`}
+      )}
+      <span className="flex flex-1 flex-col px-2.5 pb-2.5 pt-2">
+        <span title={a.nombre} className={cn('line-clamp-2 min-h-[2.4rem] break-words text-[15px] font-medium leading-[1.2rem]', bloqueado ? 'text-slate-600' : 'text-slate-900')}>{a.nombre}</span>
+        <span className="mt-1.5 flex items-end justify-between gap-1.5">
+          <span className={cn('whitespace-nowrap font-precio text-[26px] font-extrabold leading-none tracking-tight transition-colors duration-150', elegido ? 'text-marca-700' : bloqueado ? 'text-slate-500' : 'text-slate-950')}>
+            {tienePrecio(a.precio) ? <><span className="mr-0.5 text-[15px] font-bold">S/</span>{formatoSoles(a.precio).replace(/^S\/\s*/, '')}</> : <span className="font-sans text-[15px] font-semibold">Pide precio</span>}
+            {tienePrecio(a.precio) && sigla && <span className="ml-1 font-sans text-sm font-medium tracking-normal text-slate-600">/ {sigla}</span>}
           </span>
-        )}
-      </span>
-      <span className={cn(
-        'flex min-h-10 items-center px-3 text-lg font-bold tabular-nums transition-colors duration-150',
-        elegido ? 'bg-marca-600 text-white' : bloqueado ? 'bg-slate-100 text-slate-500' : 'bg-slate-200/80 text-slate-950'
-      )}>
-        {tienePrecio(a.precio) ? formatoSoles(a.precio) : <span className="text-[15px] font-semibold">Pide precio</span>}
-        {tienePrecio(a.precio) && sigla && <span className="ml-1 text-sm font-medium">/ {sigla}</span>}
+          {quedan !== null && (
+            <span className={cn('min-w-0 truncate text-[13px] tabular-nums leading-tight', quedan <= 0 ? 'font-medium text-red-700' : !sinControl && quedan <= POCO_STOCK ? 'font-semibold text-amber-800' : 'text-slate-600')}>
+              {quedan <= 0 ? (elegido ? 'No queda más' : 'Sin stock')
+                : quedan <= POCO_STOCK && !sinControl ? `Quedan ${formatoCantidad(quedan)}`
+                  : `Hay ${formatoCantidad(quedan)}`}
+            </span>
+          )}
+        </span>
       </span>
       {elegido && (
-        <span className="absolute right-2 top-2 flex h-8 min-w-8 items-center justify-center rounded-full bg-marca-600 px-2 text-[15px] font-bold tabular-nums text-white">
+        <span className="absolute right-2 top-2 flex h-8 min-w-8 items-center justify-center rounded-full bg-marca-600 px-2 text-[15px] font-bold tabular-nums text-white shadow-[0_2px_6px_rgb(22_82_168/0.4)]">
           <span className="sr-only">En la venta: </span>{formatoCantidad(enCarrito)}
         </span>
       )}

@@ -1,10 +1,7 @@
 // Familias y subfamilias de la empresa activa. Los códigos los asigna el servidor.
 import { useCallback, useEffect, useState } from 'react';
-import Swal from 'sweetalert2';
+import { confirmar, toast } from '@/Components/kit';
 import { erroresDeServidor } from '@/Pages/ArticuloManage/utils/articulo';
-
-export const toast = (title, icon = 'success') =>
-  Swal.fire({ toast: true, position: 'top-end', icon, title, showConfirmButton: false, timer: 2200, timerProgressBar: true });
 
 const enviar = async (url, method, body) => {
   try {
@@ -62,27 +59,17 @@ export const useFamilias = () => {
 
   const eliminarFamilia = async (fila) => {
     const esSub = fila.codfamilia.length === 6;
-    const nombre = String(esSub ? fila.subfamilia : fila.familia).replace(/</g, '&lt;');
-    const { isConfirmed } = await Swal.fire({
-      title: esSub ? '¿Eliminar subfamilia?' : '¿Eliminar familia?',
-      html: `Se dará de baja <b>${nombre}</b>.`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#dc2626',
-      cancelButtonColor: '#6b7280',
-      confirmButtonText: 'Sí, eliminar',
-      cancelButtonText: 'Cancelar',
-      focusCancel: true,
+    const si = await confirmar({
+      titulo: esSub ? '¿Eliminar la subfamilia?' : '¿Eliminar la familia?',
+      texto: `${esSub ? fila.subfamilia : fila.familia} dejará de aparecer al clasificar artículos.`,
+      confirmar: esSub ? 'Eliminar subfamilia' : 'Eliminar familia',
     });
-    if (!isConfirmed) return;
+    if (!si) return false;
 
     const res = await enviar(`/api/familias/${encodeURIComponent(fila.codfamilia)}`, 'DELETE');
-    if (res.ok) {
-      setFamilias((prev) => prev.filter((f) => f.codfamilia !== fila.codfamilia));
-      toast(res.message);
-    } else {
-      Swal.fire('No se pudo eliminar', res.message, 'warning');
-    }
+    if (res.ok) setFamilias((prev) => prev.filter((f) => f.codfamilia !== fila.codfamilia));
+    toast(res.message, res.ok ? 'bien' : 'error');
+    return res.ok;
   };
 
   useEffect(() => {

@@ -59,7 +59,7 @@ const Catalogo = ({ catalogo, masVendidos, error, onReintentar, cantidades, vend
             value={busqueda}
             onChange={(e) => onBusqueda(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); onEnter(e.nativeEvent); } }}
-            className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 pr-20 text-base text-slate-950 placeholder:text-slate-500 focus:border-marca-600 focus:outline-none focus:ring-2 focus:ring-marca-600/30"
+            className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 pr-20 text-base text-slate-950 placeholder:text-slate-500 focus:border-marca-500 focus:outline-none focus:ring-[3px] focus:ring-marca-500/20"
           />
           {busqueda ? (
             <button
@@ -90,8 +90,8 @@ const Catalogo = ({ catalogo, masVendidos, error, onReintentar, cantidades, vend
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => { onBusqueda(''); setElegido(g.id); }}
                   className={cn(
-                    'h-11 shrink-0 whitespace-nowrap rounded-lg border px-4 text-[15px] font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-950',
-                    activo ? 'border-marca-600 bg-marca-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-slate-500 hover:text-slate-950'
+                    'h-11 shrink-0 whitespace-nowrap rounded-control border px-4 text-[15px] font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-950',
+                    activo ? 'border-tinta-900 bg-tinta-900 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:text-slate-950'
                   )}
                 >
                   {g.nombre}
@@ -116,7 +116,7 @@ const Catalogo = ({ catalogo, masVendidos, error, onReintentar, cantidades, vend
           </Vacio>
         ) : !catalogo ? (
           <div className={cn(rejilla, 'pt-2')} aria-busy="true" aria-label="Cargando productos">
-            {Array.from({ length: 24 }).map((_, i) => <div key={i} className="h-[8.5rem] rounded-xl bg-slate-200 motion-safe:animate-pulse" />)}
+            {Array.from({ length: 24 }).map((_, i) => <div key={i} className="h-[11rem] rounded-xl bg-slate-200 motion-safe:animate-pulse" />)}
           </div>
         ) : catalogo.length === 0 ? (
           <Vacio titulo="Todavía no hay productos" detalle="Los artículos activos de la empresa aparecen aquí apenas se registran." />

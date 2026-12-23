@@ -1,13 +1,7 @@
 // Crear/editar sucursal con los datos que exige la facturación electrónica.
 import React, { useEffect, useMemo, useState } from 'react';
-import Modal from '@/Components/ui/Modal';
-import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/ArticuloForm';
-import { erroresDeServidor } from '@/Pages/ArticuloManage/utils/articulo';
-
-const input =
-  'mt-1 block w-full h-10 rounded-lg border px-3 text-gray-900 placeholder:text-gray-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-2 disabled:bg-gray-100';
-const clase = (err, extra = '') =>
-  `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-marca-500 focus:ring-marca-500/40'} ${extra}`;
+import { AvisoError, Boton, Campo, Modal, TextoError, claseInput as clase } from '@/Components/kit';
+import { pedir } from '@/Pages/Caja/utils/caja';
 
 const VACIO = { nombre: '', cod_establecimiento: '', direccion: '', ubigeo: '' };
 
@@ -23,7 +17,7 @@ const soloDigitos = (v, max) => String(v ?? '').replace(/\D/g, '').slice(0, max)
 export const validarSucursal = (s, ubigeo) => {
   const e = {};
   if (s.nombre.trim().length < 2) e.nombre = 'Escribe el nombre de la sucursal.';
-  if (!/^\d{4}$/.test(s.cod_establecimiento)) e.cod_establecimiento = '4 dígitos (0000 = domicilio fiscal).';
+  if (!/^\d{4}$/.test(s.cod_establecimiento)) e.cod_establecimiento = 'Son 4 dígitos.';
   if (s.direccion.trim().length < 5) e.direccion = 'Escribe la dirección completa.';
   if (!ubigeo?.distritos?.[s.ubigeo]) e.ubigeo = 'Elige el departamento, la provincia y el distrito.';
   return e;
@@ -69,80 +63,65 @@ const SucursalModal = ({ isOpen, sucursal, ubigeo, onClose, onGuardado }) => {
     }
     setGuardando(true);
     setErrorGeneral('');
-    try {
-      const r = await fetch(editando ? `/api/sucursales/${sucursal.id}` : '/api/sucursales', {
-        method: editando ? 'PUT' : 'POST',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify(valores),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (r.ok) onGuardado(data.message);
-      else if (r.status === 422) setErrores(erroresDeServidor(data));
-      else setErrorGeneral(data.message || `Error ${r.status} al guardar.`);
-    } catch {
-      setErrorGeneral('No se pudo conectar con el servidor.');
-    } finally {
-      setGuardando(false);
-    }
+    const r = await pedir(editando ? `/api/sucursales/${sucursal.id}` : '/api/sucursales', { metodo: editando ? 'PUT' : 'POST', cuerpo: valores });
+    setGuardando(false);
+    if (r.ok) onGuardado(r.data.message);
+    else if (Object.keys(r.errores).length) setErrores(r.errores);
+    else setErrorGeneral(r.mensaje);
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={guardando ? () => {} : onClose} title={editando ? 'Editar sucursal' : 'Nueva sucursal'}>
-      <form onSubmit={guardar} noValidate className="space-y-4 p-1">
-        {errorGeneral && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{errorGeneral}</div>
-        )}
+    <Modal abierto={isOpen} onCerrar={onClose} bloqueado={guardando} titulo={editando ? 'Editar sucursal' : 'Nueva sucursal'} pie={(
+      <>
+        <Boton onClick={onClose} disabled={guardando}>Cancelar</Boton>
+        <Boton type="submit" form="form-sucursal" variante="primario" cargando={guardando}>{guardando ? 'Guardando' : editando ? 'Guardar cambios' : 'Crear sucursal'}</Boton>
+      </>
+    )}>
+      <form id="form-sucursal" onSubmit={guardar} noValidate className="space-y-4">
+        <AvisoError>{errorGeneral}</AvisoError>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_180px]">
-          <Campo label="Nombre de la sucursal" requerido error={errores.nombre}>
-            <input autoFocus className={clase(errores.nombre)} value={valores.nombre} maxLength={100} placeholder="Ej. Tienda Centro"
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
+          <Campo etiqueta="Nombre" error={errores.nombre}>
+            <input autoFocus aria-invalid={Boolean(errores.nombre)} className={clase(errores.nombre)} value={valores.nombre} maxLength={100} placeholder="Ej. Tienda Centro"
               onChange={(e) => cambiar('nombre', e.target.value)} />
           </Campo>
-          <Campo label="Cód. establecimiento" requerido error={errores.cod_establecimiento} ayuda="SUNAT · 0000 = domicilio fiscal">
-            <input inputMode="numeric" className={clase(errores.cod_establecimiento, 'font-mono tabular-nums')} value={valores.cod_establecimiento}
+          <Campo etiqueta="Código en SUNAT" error={errores.cod_establecimiento} ayuda="0000 es el domicilio fiscal">
+            <input inputMode="numeric" aria-invalid={Boolean(errores.cod_establecimiento)} className={clase(errores.cod_establecimiento, 'tabular-nums')} value={valores.cod_establecimiento}
               placeholder="0000" onChange={(e) => cambiar('cod_establecimiento', soloDigitos(e.target.value, 4))} />
           </Campo>
         </div>
 
-        <Campo label="Dirección" requerido error={errores.direccion} ayuda="Tal como figura en SUNAT: sale impresa en los comprobantes">
-          <input className={clase(errores.direccion)} value={valores.direccion} maxLength={200} placeholder="Av. España 1234"
+        <Campo etiqueta="Dirección" error={errores.direccion} ayuda="Como figura en SUNAT: sale impresa en los comprobantes.">
+          <input aria-invalid={Boolean(errores.direccion)} className={clase(errores.direccion)} value={valores.direccion} maxLength={200} placeholder="Av. España 1234"
             onChange={(e) => cambiar('direccion', e.target.value)} />
         </Campo>
 
-        <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <p className="text-sm font-semibold text-gray-800">Ubicación</p>
-            <span className="text-xs text-gray-500">
-              Ubigeo INEI: <span className="font-mono font-semibold tabular-nums text-gray-800">{valores.ubigeo || '——————'}</span>
-            </span>
-          </div>
+        <div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Campo label="Departamento" requerido>
-              <select className={clase(errores.ubigeo && !dep, 'bg-white')} value={dep}
+            <Campo etiqueta="Departamento">
+              <select className={clase(errores.ubigeo && !dep, 'pr-9')} value={dep}
                 onChange={(e) => { setDep(e.target.value); setProv(''); cambiar('ubigeo', ''); }}>
-                <option value="">Elige…</option>
+                <option value="">Elige</option>
                 {departamentos.map((d) => <option key={d.codigo} value={d.codigo}>{d.nombre}</option>)}
               </select>
             </Campo>
-            <Campo label="Provincia" requerido>
-              <select className={clase(errores.ubigeo && dep && !prov, 'bg-white')} value={prov} disabled={!dep}
+            <Campo etiqueta="Provincia">
+              <select className={clase(errores.ubigeo && dep && !prov, 'pr-9')} value={prov} disabled={!dep}
                 onChange={(e) => { setProv(e.target.value); cambiar('ubigeo', ''); }}>
-                <option value="">{dep ? 'Elige…' : 'Elige el departamento'}</option>
+                <option value="">Elige</option>
                 {provincias.map((p) => <option key={p.codigo} value={p.codigo}>{p.nombre}</option>)}
               </select>
             </Campo>
-            <Campo label="Distrito" requerido>
-              <select className={clase(errores.ubigeo && prov && !valores.ubigeo, 'bg-white')} value={valores.ubigeo} disabled={!prov}
+            <Campo etiqueta="Distrito">
+              <select className={clase(errores.ubigeo && prov && !valores.ubigeo, 'pr-9')} value={valores.ubigeo} disabled={!prov}
                 onChange={(e) => cambiar('ubigeo', e.target.value)}>
-                <option value="">{prov ? 'Elige…' : 'Elige la provincia'}</option>
+                <option value="">Elige</option>
                 {distritos.map((d) => <option key={d.codigo} value={d.codigo}>{d.nombre}</option>)}
               </select>
             </Campo>
           </div>
-          {errores.ubigeo && <p className="mt-2 text-sm text-red-600" role="alert">{errores.ubigeo}</p>}
+          {errores.ubigeo ? <TextoError>{errores.ubigeo}</TextoError> : valores.ubigeo && <p className="mt-1.5 text-sm tabular-nums text-slate-600">Ubigeo {valores.ubigeo}</p>}
         </div>
-
-        <PieFormulario onCancelar={onClose} onGuardar={guardar} guardando={guardando} textoGuardar={editando ? 'Guardar cambios' : 'Crear sucursal'} />
       </form>
     </Modal>
   );

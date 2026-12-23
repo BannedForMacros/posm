@@ -2,14 +2,9 @@
 // nuevo, se consultan en SUNAT/RENIEC (API DBPeru). Siempre se pueden corregir a mano.
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, Search, AlertCircle, UserPlus } from 'lucide-react';
-import { Campo } from '@/Pages/ArticuloManage/components/ArticuloForm';
+import { Boton, Campo, claseInput, foco } from '@/Components/kit';
 import ClienteModal from '@/Pages/Clientes/components/ClienteModal';
 import { FACTURA, errorDocumento, limpiarDocumento, rucValido } from '../utils/venta';
-
-const input =
-  'mt-1 block w-full h-10 rounded-lg border px-3 text-gray-900 placeholder:text-gray-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-2';
-const clase = (err, extra = '') =>
-  `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-marca-500 focus:ring-marca-500/40'} ${extra}`;
 
 const ClienteSection = ({ codDocumento, cliente, onCambio, errores = {}, obligatorio = false }) => {
   const [estado, setEstado] = useState({ tipo: 'idle', mensaje: '' }); // idle | buscando | ok | aviso | error
@@ -81,32 +76,26 @@ const ClienteSection = ({ codDocumento, cliente, onCambio, errores = {}, obligat
   };
 
   const Icono = { buscando: Loader2, ok: CheckCircle2, aviso: AlertCircle, error: AlertCircle }[estado.tipo];
-  const color = { buscando: 'text-gray-500', ok: 'text-green-600', aviso: 'text-amber-600', error: 'text-red-600' }[estado.tipo];
+  const color = { buscando: 'text-slate-600', ok: 'text-emerald-700', aviso: 'text-amber-800', error: 'text-red-700' }[estado.tipo];
 
   return (
     <fieldset className="space-y-3">
       <div className="mb-1 flex items-center justify-between">
-        <legend className="text-sm font-semibold text-gray-800">Cliente</legend>
-        <button
-          type="button"
-          onClick={() => setRegistrando(true)}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-marca-600 transition-colors duration-150 hover:bg-marca-50"
-        >
-          <UserPlus className="h-3.5 w-3.5" /> Registrar cliente
-        </button>
+        <legend className="text-base font-semibold text-slate-950">Datos del cliente</legend>
+        <Boton variante="suave" tamano="sm" icono={UserPlus} className="text-marca-700 hover:text-marca-800" onClick={() => setRegistrando(true)}>Registrar cliente</Boton>
       </div>
 
       <Campo
-        label={esFactura ? 'RUC' : 'DNI / RUC'}
-        requerido={esFactura || obligatorio}
+        etiqueta={esFactura ? 'RUC' : 'DNI o RUC'}
+        opcional={!esFactura && !obligatorio}
         error={errores.cliente_documento}
-        ayuda={!esFactura && !obligatorio ? 'Opcional · Vacío = Clientes varios' : null}
+        ayuda={!esFactura && !obligatorio ? 'Si lo dejas vacío, la venta sale a Clientes varios.' : null}
       >
-        <div className="relative mt-1">
+        <div className="relative mt-1.5">
           <input
             type="text"
             inputMode="numeric"
-            className={clase(errores.cliente_documento, 'mt-0 pr-11 font-mono tabular-nums')}
+            className={claseInput(errores.cliente_documento, 'mt-0 pr-12 tabular-nums')}
             placeholder={esFactura ? '20XXXXXXXXX' : 'DNI u RUC'}
             value={cliente.cliente_documento}
             maxLength={11}
@@ -127,23 +116,23 @@ const ClienteSection = ({ codDocumento, cliente, onCambio, errores = {}, obligat
               ultimoBuscado.current = '';
               buscar(cliente.cliente_documento);
             }}
-            className="absolute right-1 top-1 flex h-8 w-9 items-center justify-center rounded-md text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-800"
+            className={`absolute right-1 top-1 flex h-[34px] w-10 items-center justify-center rounded-lg text-slate-600 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-950 ${foco}`}
           >
-            <Search className="h-4 w-4" />
+            <Search className="h-[18px] w-[18px]" aria-hidden="true" />
           </button>
         </div>
       </Campo>
       {estado.tipo !== 'idle' && !errores.cliente_documento && (
-        <p className={`-mt-1 flex items-center gap-1.5 text-xs ${color}`} role="status">
-          {Icono && <Icono className={`h-3.5 w-3.5 ${estado.tipo === 'buscando' ? 'animate-spin' : ''}`} />}
+        <p className={`-mt-1 flex items-center gap-1.5 text-sm ${color}`} role="status">
+          {Icono && <Icono className={`h-4 w-4 shrink-0 ${estado.tipo === 'buscando' ? 'animate-spin' : ''}`} />}
           {estado.mensaje}
         </p>
       )}
 
-      <Campo label={esFactura ? 'Razón social' : 'Nombre / Razón social'} requerido={esFactura || cliente.cliente_documento !== ''} error={errores.cliente_nombre}>
+      <Campo etiqueta={esFactura ? 'Razón social' : 'Nombre o razón social'} opcional={!esFactura && cliente.cliente_documento === ''} error={errores.cliente_nombre}>
         <input
           type="text"
-          className={clase(errores.cliente_nombre)}
+          className={claseInput(errores.cliente_nombre)}
           placeholder={esFactura ? 'Se completa con el RUC' : 'Clientes varios'}
           value={cliente.cliente_nombre}
           maxLength={150}
@@ -151,10 +140,10 @@ const ClienteSection = ({ codDocumento, cliente, onCambio, errores = {}, obligat
         />
       </Campo>
 
-      <Campo label="Dirección" error={errores.cliente_direccion} ayuda="Opcional">
+      <Campo etiqueta="Dirección" opcional error={errores.cliente_direccion}>
         <input
           type="text"
-          className={clase(errores.cliente_direccion)}
+          className={claseInput(errores.cliente_direccion)}
           value={cliente.cliente_direccion}
           maxLength={150}
           onChange={(e) => onCambio({ cliente_direccion: e.target.value })}

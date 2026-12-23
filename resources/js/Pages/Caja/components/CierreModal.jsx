@@ -1,15 +1,14 @@
 // Cierre de turno: se cuentan billetes y monedas o se escribe el total. No contar no es contar cero.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Modal from '@/Components/ui/Modal';
+import { Boton, Campo, Modal } from '@/Components/kit';
 import { cn } from '@/lib/utils';
-import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/ArticuloForm';
+import { foco } from '@/Components/kit/base';
 import { formatoSoles } from '@/Pages/Ventas/utils/venta';
 import { cuando, leerMonto, pedir, redondear } from '../utils/caja';
-import { AvisoError, FORMULARIO, InputMonto, TextoError, claseInput } from './comunes';
+import { AvisoError, InputMonto, TextoError, claseInput } from './comunes';
 
 const SOLES = [200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1];
 const etiqueta = (v) => (v >= 1 ? `S/ ${v}` : `${Math.round(v * 100)} cént.`);
-const foco = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-500 focus-visible:ring-offset-2';
 
 const Linea = ({ texto, valor, signo = '' }) => (
   <div className="flex justify-between gap-3 text-slate-600">
@@ -112,117 +111,110 @@ const CierreModal = ({ isOpen, turno, denominaciones, onClose, onCerrado }) => {
     }
   };
 
-  const casilla = (v) => (
-    <label key={v} className="flex items-center justify-between gap-2">
-      <span className="whitespace-nowrap text-base tabular-nums text-slate-700">{etiqueta(v)}</span>
-      <input
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
-        aria-label={`Cantidad de ${etiqueta(v)}`}
-        placeholder="0"
-        value={cantidades[String(v)] ?? ''}
-        onChange={(e) => { setCantidades((p) => ({ ...p, [String(v)]: e.target.value.replace(/\D/g, '').slice(0, 5) })); alContar(); }}
-        className={claseInput(false, 'mt-0 w-[72px] text-right tabular-nums sm:w-24')}
-      />
-    </label>
-  );
+  const casilla = (v) => {
+    const n = Number(cantidades[String(v)]) || 0;
+    return (
+      <label key={v} className="flex items-center gap-3 border-b border-slate-100 py-1.5 last:border-0">
+        <span className="w-[72px] shrink-0 whitespace-nowrap font-medium tabular-nums text-slate-800">{etiqueta(v)}</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          aria-label={`Cantidad de ${etiqueta(v)}`}
+          placeholder="0"
+          value={cantidades[String(v)] ?? ''}
+          onChange={(e) => { setCantidades((p) => ({ ...p, [String(v)]: e.target.value.replace(/\D/g, '').slice(0, 5) })); alContar(); }}
+          className={claseInput(false, 'mt-0 w-20 text-right tabular-nums')}
+        />
+        <span className={cn('flex-1 whitespace-nowrap text-right tabular-nums', n ? 'font-medium text-slate-950' : 'text-slate-500')} aria-hidden="true">{formatoSoles(redondear(n * v))}</span>
+      </label>
+    );
+  };
 
   return (
-    <Modal isOpen={isOpen} onClose={guardando ? () => {} : onClose} title={ajeno ? `Cerrar el turno de ${actual.cajero ?? 'otra persona'}` : 'Cerrar turno'}>
-      <form ref={formRef} onSubmit={cerrar} onKeyDown={siguienteCasilla} noValidate className={cn('space-y-5 p-1', FORMULARIO)}>
-        {actual && (
-          <p className="text-base text-slate-600">
-            {ajeno ? (
-              <>Vas a cerrar <strong className="text-slate-950">{actual.caja?.nombre ?? 'la caja'}</strong>, abierta por <strong className="text-slate-950">{actual.cajero}</strong> {cuando(actual.abierto_en).replace(/\.$/, "")}. Quedará registrado que la cerraste tú.</>
-            ) : (
-              <>{actual.caja ? `${actual.caja.nombre}, abierta` : 'Turno abierto'} {cuando(actual.abierto_en).replace(/\.$/, "")}. Cuenta todo el efectivo, incluido el de la apertura.</>
-            )}
-          </p>
-        )}
-        <AvisoError>{errores.general}</AvisoError>
+    <Modal abierto={isOpen} onCerrar={onClose} bloqueado={guardando} ancho="xl" sinRelleno
+      titulo={ajeno ? `Cerrar el turno de ${actual.cajero ?? 'otra persona'}` : 'Cerrar turno'}
+      detalle={actual && (ajeno
+        ? `${actual.caja?.nombre ?? 'La caja'}, abierta ${cuando(actual.abierto_en)} Quedará registrado que la cerraste tú.`
+        : `${actual.caja ? `${actual.caja.nombre}, abierta` : 'Abierto'} ${cuando(actual.abierto_en)} Cuenta todo el efectivo, incluido el de la apertura.`)}
+      pie={(
+        <>
+          <Boton onClick={onClose} disabled={guardando}>Cancelar</Boton>
+          <Boton type="submit" form="form-cierre" variante="primario" cargando={guardando}>{contado === null ? 'Cerrar turno' : `Cerrar turno con ${formatoSoles(contado)}`}</Boton>
+        </>
+      )}>
+      <form id="form-cierre" ref={formRef} onSubmit={cerrar} onKeyDown={siguienteCasilla} noValidate className="grid min-h-full lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-4 p-5">
+          <AvisoError>{errores.general}</AvisoError>
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1" role="radiogroup" aria-label="Forma de contar">
+            {[['contar', 'Contar billetes'], ['total', 'Escribir el total']].map(([clave, texto]) => (
+              <button key={clave} type="button" role="radio" aria-checked={modo === clave}
+                onClick={() => { setModo(clave); alContar(); }}
+                className={cn('min-h-[40px] rounded-lg px-2 text-sm font-semibold transition-colors duration-150', foco,
+                  modo === clave ? 'bg-white text-slate-950 shadow-[0_1px_3px_rgb(10_20_40/0.16)]' : 'text-slate-600 hover:text-slate-950')}>
+                {texto}
+              </button>
+            ))}
+          </div>
 
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1" role="radiogroup" aria-label="Forma de contar">
-          {[['contar', 'Contar billetes'], ['total', 'Escribir el total']].map(([clave, texto]) => (
-            <button key={clave} type="button" role="radio" aria-checked={modo === clave}
-              onClick={() => { setModo(clave); alContar(); }}
-              className={cn('min-h-[44px] rounded-md px-2 text-[15px] font-semibold transition-colors duration-150', foco,
-                modo === clave ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>
-              {texto}
-            </button>
-          ))}
-        </div>
-
-        <div>
           {modo === 'contar' ? (
-            <div className="grid grid-cols-2 gap-x-5 sm:gap-x-10">
-              <fieldset className="min-w-0 space-y-2">
-                <legend className="mb-2 text-[15px] font-semibold text-slate-950">Billetes</legend>
+            <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+              <fieldset className="min-w-0">
+                <legend className="mb-1 font-semibold text-slate-950">Billetes</legend>
                 {valores.filter((v) => v >= 10).map(casilla)}
               </fieldset>
-              <fieldset className="min-w-0 space-y-2">
-                <legend className="mb-2 text-[15px] font-semibold text-slate-950">Monedas</legend>
+              <fieldset className="min-w-0">
+                <legend className="mb-1 font-semibold text-slate-950">Monedas</legend>
                 {valores.filter((v) => v < 10).map(casilla)}
               </fieldset>
             </div>
           ) : (
             <label className="block">
-              <span className="font-medium text-slate-700">Total de efectivo en la caja</span>
+              <span className="text-sm font-medium text-slate-800">Total de efectivo en la caja</span>
               <InputMonto grande valor={total} error={errores.efectivo_contado} onCambio={(v) => { setTotal(v); alContar(); }} />
             </label>
           )}
-          <button type="button" aria-pressed={sinEfectivo}
+          <Boton aria-pressed={sinEfectivo} className={cn('w-full', sinEfectivo && 'border-marca-600 bg-marca-50 text-marca-900 ring-1 ring-inset ring-marca-600 hover:border-marca-600 hover:bg-marca-50')}
             onClick={() => {
               setSinEfectivo((v) => !v);
               setCantidades({});
               setTotal('');
               setErrores((e) => ({ ...e, efectivo_contado: undefined }));
-            }}
-            className={cn('mt-4 min-h-[44px] w-full rounded-lg border px-4 text-[15px] font-semibold transition-colors duration-150', foco,
-              sinEfectivo ? 'border-marca-600 bg-marca-50 text-marca-900' : 'border-slate-300 text-slate-700 hover:bg-slate-50')}>
+            }}>
             {sinEfectivo ? 'No hay efectivo: se cierra con S/ 0.00' : 'No hay efectivo'}
-          </button>
+          </Boton>
           <TextoError>{errores.efectivo_contado}</TextoError>
         </div>
 
-        <dl className="space-y-1.5 border-t border-slate-200 pt-4 text-base">
+        <div className="min-w-0 space-y-5 border-t border-slate-200 bg-slate-50 p-5 lg:border-l lg:border-t-0">
+          <div className="rounded-tarjeta bg-tinta-950 p-4 text-white">
+            <p className="text-sm font-medium text-slate-300">Contaste</p>
+            <p className={cn('mt-1 whitespace-nowrap font-precio font-bold leading-none tabular-nums', contado === null ? 'text-3xl text-slate-300' : 'text-5xl')} aria-live="polite">
+              {contado === null ? 'Aún no cuentas' : formatoSoles(contado)}
+            </p>
+            {diferencia !== null && (
+              <p className={cn('mt-2.5 text-base font-semibold tabular-nums', diferencia === 0 ? 'text-emerald-300' : diferencia < 0 ? 'text-red-300' : 'text-amber-300')}>
+                {diferencia === 0 ? 'Cuadra, sin diferencia' : `${diferencia < 0 ? 'Falta' : 'Sobra'} ${formatoSoles(Math.abs(diferencia))}`}
+              </p>
+            )}
+          </div>
           {veEsperado && (
-            <>
+            <dl className="space-y-1.5">
               <Linea texto="Apertura" valor={actual.monto_apertura} />
               <Linea texto="Ventas en efectivo" signo="+" valor={resumen.efectivo_ventas} />
               {resumen.cobranzas_efectivo > 0 && <Linea texto="Deudas cobradas en efectivo" signo="+" valor={resumen.cobranzas_efectivo} />}
               <Linea texto="Ingresos" signo="+" valor={resumen.ingresos} />
               <Linea texto="Retiros" signo="−" valor={resumen.retiros} />
-              <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-semibold text-slate-950">
+              <div className="flex justify-between gap-3 border-t border-slate-300 pt-2 font-semibold text-slate-950">
                 <dt>Debe haber</dt><dd className="whitespace-nowrap tabular-nums">{formatoSoles(esperado)}</dd>
               </div>
-            </>
+            </dl>
           )}
-          <div className="flex items-baseline justify-between gap-3 font-semibold text-slate-950">
-            <dt>Contaste</dt>
-            <dd className={cn('whitespace-nowrap tabular-nums', contado === null ? 'font-normal text-slate-500' : 'text-xl')}>
-              {contado === null ? 'Aún no cuentas' : formatoSoles(contado)}
-            </dd>
-          </div>
-          {diferencia !== null && (
-            <div className={cn('flex justify-between gap-3 text-lg font-bold',
-              diferencia === 0 ? 'text-green-700' : diferencia < 0 ? 'text-red-700' : 'text-amber-700')}>
-              <dt>{diferencia === 0 ? 'Cuadra' : diferencia < 0 ? 'Falta' : 'Sobra'}</dt>
-              <dd className="whitespace-nowrap tabular-nums">{diferencia === 0 ? 'Sin diferencia' : formatoSoles(Math.abs(diferencia))}</dd>
-            </div>
-          )}
-        </dl>
-
-        <Campo label="Observación" requerido={Boolean(diferencia)} error={errores.observacion}
-          ayuda={diferencia ? 'Explica a qué se debe la diferencia' : 'Opcional'}>
-          <textarea rows={2} maxLength={500} value={observacion} aria-invalid={Boolean(errores.observacion)}
-            className={claseInput(errores.observacion, 'h-auto py-2')}
-            onChange={(e) => { setObservacion(e.target.value); setErrores((p) => ({ ...p, observacion: undefined })); }} />
-        </Campo>
-
-        <div className="pie">
-          <PieFormulario onCancelar={onClose} onGuardar={cerrar} guardando={guardando}
-            textoGuardar={contado === null ? 'Cerrar turno' : `Cerrar turno con ${formatoSoles(contado)}`} />
+          <Campo etiqueta="Observación" opcional={!diferencia} error={errores.observacion} ayuda={diferencia ? 'Explica a qué se debe la diferencia.' : null}>
+            <textarea rows={3} maxLength={500} value={observacion} aria-invalid={Boolean(errores.observacion)}
+              className={claseInput(errores.observacion, 'h-auto py-2')}
+              onChange={(e) => { setObservacion(e.target.value); setErrores((p) => ({ ...p, observacion: undefined })); }} />
+          </Campo>
         </div>
       </form>
     </Modal>

@@ -1,12 +1,11 @@
 // Registrar/editar cliente. Al escribir el DNI/RUC se consultan sus datos en SUNAT/RENIEC.
 // Lo usan el mantenedor de clientes y "Nueva venta".
 import React, { useEffect, useRef, useState } from 'react';
-import Modal from '@/Components/ui/Modal';
-import { AlertCircle, CheckCircle2, Loader2, Search } from 'lucide-react';
-import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/ArticuloForm';
+import { AlertCircle, CheckCircle2, LoaderCircle, Search } from 'lucide-react';
+import { AvisoError, Boton, BotonIcono, Campo, Modal, claseInput as clase } from '@/Components/kit';
 import { erroresDeServidor } from '@/Pages/ArticuloManage/utils/articulo';
 import { errorDocumento, formatoSoles, limpiarDocumento, rucValido } from '@/Pages/Ventas/utils/venta';
-import { AvisoError, FORMULARIO, InputMonto, claseInput as clase } from '@/Pages/Caja/components/comunes';
+import { InputMonto } from '@/Pages/Caja/components/comunes';
 import { escribirMonto, leerMonto } from '@/Pages/Caja/utils/caja';
 
 const VACIO = { numero_documento: '', razon_social: '', direccion: '', correo: '', telefono: '', fuente: 'manual' };
@@ -75,7 +74,7 @@ const ClienteModal = ({ isOpen, cliente = null, inicial = null, puedeFiar = fals
           direccion: c.direccion ?? p.direccion,
           fuente: data.fuente === 'consulta' ? 'consulta' : p.fuente,
         }));
-        const aviso = c.estado && c.estado !== 'ACTIVO' ? ` · Contribuyente ${c.estado}` : '';
+        const aviso = c.estado && c.estado !== 'ACTIVO' ? `. Contribuyente ${c.estado}` : '';
         setConsulta({ tipo: aviso ? 'aviso' : 'ok', mensaje: `Datos de SUNAT/RENIEC${aviso}` });
       } else {
         setConsulta({ tipo: 'aviso', mensaje: data.message || 'No se encontró. Ingresa los datos manualmente.' });
@@ -131,79 +130,78 @@ const ClienteModal = ({ isOpen, cliente = null, inicial = null, puedeFiar = fals
     }
   };
 
-  const Icono = { buscando: Loader2, ok: CheckCircle2, aviso: AlertCircle }[consulta.tipo];
-  const color = { buscando: 'text-slate-600', ok: 'text-green-700', aviso: 'text-amber-700' }[consulta.tipo];
+  const Icono = { buscando: LoaderCircle, ok: CheckCircle2, aviso: AlertCircle }[consulta.tipo];
+  const color = { buscando: 'text-slate-600', ok: 'text-acento-700', aviso: 'text-amber-800' }[consulta.tipo];
+
+  // Se abre dentro del diálogo de cliente del punto de venta: ninguna tecla debe llegar allá (Escape cerraría los dos).
+  const teclas = (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault();
+    if (e.key === 'Escape' && !guardando) onClose();
+  };
 
   return (
-    <Modal isOpen={isOpen} onClose={guardando ? () => {} : onClose} title={editando ? 'Editar cliente' : 'Registrar cliente'}>
-      <form onSubmit={guardar} noValidate className={`space-y-4 p-1 ${FORMULARIO}`}
-        onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); }}>
-        <AvisoError>{errorGeneral}</AvisoError>
+    <div className="contents" onKeyDown={teclas}>
+      <Modal abierto={isOpen} onCerrar={onClose} bloqueado={guardando} titulo={editando ? 'Editar cliente' : 'Registrar cliente'} pie={(
+        <>
+          <Boton onClick={onClose} disabled={guardando}>Cancelar</Boton>
+          <Boton type="submit" form="form-cliente" variante="primario" cargando={guardando}>{guardando ? 'Guardando' : editando ? 'Guardar cambios' : 'Registrar cliente'}</Boton>
+        </>
+      )}>
+        <form id="form-cliente" onSubmit={guardar} noValidate className="grid gap-4 sm:grid-cols-2">
+          {errorGeneral && <AvisoError className="sm:col-span-2">{errorGeneral}</AvisoError>}
 
-        <div>
-          <Campo label="DNI / RUC" requerido error={errores.numero_documento}>
-            <div className="relative mt-1">
-              <input
-                autoFocus
-                inputMode="numeric"
-                className={clase(errores.numero_documento, 'mt-0 pr-12 tabular-nums')}
-                value={valores.numero_documento}
-                maxLength={11}
-                placeholder="8 u 11 dígitos"
-                onChange={(e) => {
-                  cambiar('numero_documento', limpiarDocumento(e.target.value));
-                  setConsulta({ tipo: 'idle', mensaje: '' });
-                }}
-              />
-              <button type="button" aria-label="Consultar en SUNAT/RENIEC" title="Consultar"
-                onClick={() => { ultimo.current = ''; consultar(valores.numero_documento); }}
-                className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-500">
-                <Search className="h-4 w-4" />
-              </button>
-            </div>
+          <div className="sm:col-span-2">
+            <Campo etiqueta="DNI o RUC" error={errores.numero_documento}>
+              <span className="relative mt-1.5 block sm:max-w-[calc(50%-0.5rem)]">
+                <input autoFocus inputMode="numeric" aria-invalid={Boolean(errores.numero_documento)} className={clase(errores.numero_documento, 'mt-0 pr-12 tabular-nums')}
+                  value={valores.numero_documento} maxLength={11} placeholder="8 u 11 dígitos"
+                  onChange={(e) => { cambiar('numero_documento', limpiarDocumento(e.target.value)); setConsulta({ tipo: 'idle', mensaje: '' }); }} />
+                <BotonIcono icono={Search} etiqueta="Buscar sus datos en SUNAT o RENIEC" className="absolute right-px top-px"
+                  onClick={() => { ultimo.current = ''; consultar(valores.numero_documento); }} />
+              </span>
+            </Campo>
+            {consulta.tipo !== 'idle' && !errores.numero_documento && (
+              <p className={`mt-1.5 flex items-center gap-1.5 text-sm font-medium ${color}`} role="status">
+                {Icono && <Icono className={`h-4 w-4 shrink-0 ${consulta.tipo === 'buscando' ? 'animate-spin' : ''}`} aria-hidden="true" />}
+                {consulta.mensaje}
+              </p>
+            )}
+          </div>
+
+          <Campo etiqueta="Nombre o razón social" error={errores.razon_social} className="sm:col-span-2">
+            <input aria-invalid={Boolean(errores.razon_social)} className={clase(errores.razon_social)} value={valores.razon_social} maxLength={150}
+              onChange={(e) => cambiar('razon_social', e.target.value)} />
           </Campo>
-          {consulta.tipo !== 'idle' && !errores.numero_documento && (
-            <p className={`mt-1 flex items-center gap-1.5 text-[15px] ${color}`} role="status">
-              {Icono && <Icono className={`h-3.5 w-3.5 ${consulta.tipo === 'buscando' ? 'animate-spin' : ''}`} />}
-              {consulta.mensaje}
-            </p>
-          )}
-        </div>
 
-        <Campo label="Nombre / Razón social" requerido error={errores.razon_social}>
-          <input className={clase(errores.razon_social)} value={valores.razon_social} maxLength={150}
-            onChange={(e) => cambiar('razon_social', e.target.value)} />
-        </Campo>
-
-        <Campo label="Dirección" error={errores.direccion} ayuda="Opcional">
-          <input className={clase(errores.direccion)} value={valores.direccion} maxLength={150}
-            onChange={(e) => cambiar('direccion', e.target.value)} />
-        </Campo>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Campo label="Correo" error={errores.correo} ayuda="Opcional. Para enviar comprobantes">
-            <input type="email" className={clase(errores.correo)} value={valores.correo} maxLength={150} placeholder="cliente@correo.com"
-              onChange={(e) => cambiar('correo', e.target.value)} />
+          <Campo etiqueta="Dirección" opcional error={errores.direccion} className="sm:col-span-2">
+            <input aria-invalid={Boolean(errores.direccion)} className={clase(errores.direccion)} value={valores.direccion} maxLength={150}
+              onChange={(e) => cambiar('direccion', e.target.value)} />
           </Campo>
-          <Campo label="Teléfono" error={errores.telefono} ayuda="Opcional">
-            <input type="tel" inputMode="tel" className={clase(errores.telefono, 'tabular-nums')} value={valores.telefono} maxLength={16}
+
+          <Campo etiqueta="Teléfono" opcional error={errores.telefono}>
+            <input type="tel" inputMode="tel" aria-invalid={Boolean(errores.telefono)} className={clase(errores.telefono, 'tabular-nums')} value={valores.telefono} maxLength={16}
               placeholder="987654321" onChange={(e) => cambiar('telefono', e.target.value.replace(/[^\d+]/g, ''))} />
           </Campo>
-        </div>
-
-        {puedeFiar && (
-          <Campo label="Límite de crédito" error={errores.limite_credito}
-            ayuda={cliente?.deuda > 0
-              ? `Hoy debe ${formatoSoles(cliente.deuda)}. Pasado el límite, la cajera necesita el PIN de un administrador.`
-              : 'Hasta cuánto puede deber. Vacío: sin crédito; para fiarle, la cajera necesita el PIN de un administrador.'}>
-            <InputMonto valor={limite} error={errores.limite_credito} placeholder="Sin crédito"
-              onCambio={(v) => { setLimite(v); setErrores((p) => ({ ...p, limite_credito: undefined })); }} />
+          <Campo etiqueta="Correo" opcional error={errores.correo}>
+            <input type="email" aria-invalid={Boolean(errores.correo)} className={clase(errores.correo)} value={valores.correo} maxLength={150} placeholder="cliente@correo.com"
+              onChange={(e) => cambiar('correo', e.target.value)} />
           </Campo>
-        )}
 
-        <div className="pie"><PieFormulario onCancelar={onClose} onGuardar={guardar} guardando={guardando} textoGuardar={editando ? 'Guardar cambios' : 'Registrar cliente'} /></div>
-      </form>
-    </Modal>
+          {puedeFiar && (
+            <div className="border-t border-slate-200 pt-4 sm:col-span-2">
+              <Campo etiqueta="¿Hasta cuánto puede deber?" error={errores.limite_credito}
+                ayuda={cliente?.deuda > 0
+                  ? `Hoy debe ${formatoSoles(cliente.deuda)}. Pasado el límite, la cajera necesita el PIN de un administrador.`
+                  : 'Vacío: sin crédito. Para fiarle, la cajera necesitará el PIN de un administrador.'}>
+                <InputMonto valor={limite} error={errores.limite_credito} placeholder="Sin crédito"
+                  onCambio={(v) => { setLimite(v); setErrores((p) => ({ ...p, limite_credito: undefined })); }} />
+              </Campo>
+            </div>
+          )}
+        </form>
+      </Modal>
+    </div>
   );
 };
 

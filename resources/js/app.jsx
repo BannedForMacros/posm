@@ -10,7 +10,7 @@ import { Mensajes } from './Components/kit/mensajes';
 
 createInertiaApp({
   title: (titulo) => (titulo ? `${titulo} · POS.M` : 'POS.M'),
-  progress: { color: '#3b76f6' },
+  progress: { color: '#00c8a8' },
   resolve: (name) => resolvePageComponent(`./Pages/${name}.jsx`, import.meta.glob('./Pages/**/*.jsx')),
   
   setup({ el, App, props }) {

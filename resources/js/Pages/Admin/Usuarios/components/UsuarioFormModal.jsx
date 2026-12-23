@@ -1,258 +1,82 @@
-import React, { useEffect, useMemo } from 'react';
-import { useForm } from '@inertiajs/react';
+import React, { useEffect } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import Dialog from '@/Components/admin/Dialog';
-import { Field, Select, TextInput, Toggle } from '@/Components/admin/FormControls';
-import { Button } from '@/Components/ui/Button';
+import { Boton, BotonIcono, Campo, Interruptor, Modal, TextoError, claseInput } from '@/Components/kit';
+import CampoClave from '@/Pages/Auth/components/CampoClave';
+import useFormulario from '@/Pages/Auth/components/useFormulario';
 
-const emptyForm = {
-  name: '',
-  email: '',
-  password: '',
-  password_confirmation: '',
-  is_superadmin: false,
-  activo: true,
-  empresas: [],
-};
+const VACIO = { name: '', email: '', password: '', password_confirmation: '', is_superadmin: false, activo: true, empresas: [] };
 
 export default function UsuarioFormModal({ open, onClose, usuario = null, empresas = [] }) {
-  const isEdit = Boolean(usuario?.id);
-  const form = useForm(emptyForm);
+  const editando = Boolean(usuario?.id);
+  const form = useFormulario(VACIO);
+  const { data, errors, processing } = form;
 
   useEffect(() => {
     if (!open) return;
-
     form.clearErrors();
-    form.setData(
-      isEdit
-        ? {
-            name: usuario.name ?? '',
-            email: usuario.email ?? '',
-            password: '',
-            password_confirmation: '',
-            is_superadmin: Boolean(usuario.is_superadmin),
-            activo: Boolean(usuario.activo),
-            empresas: (usuario.empresas ?? []).map((empresa) => ({
-              id: Number(empresa.id),
-              rol: empresa.rol ?? 'operador',
-            })),
-          }
-        : emptyForm,
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, usuario?.id]);
+    form.setData(editando
+      ? { ...VACIO, name: usuario.name ?? '', email: usuario.email ?? '', is_superadmin: Boolean(usuario.is_superadmin), activo: Boolean(usuario.activo), empresas: (usuario.empresas ?? []).map((e) => ({ id: Number(e.id), rol: e.rol ?? 'operador' })) }
+      : VACIO);
+  }, [open, usuario?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const empresasDisponibles = useMemo(
-    () => empresas.filter((empresa) => !form.data.empresas.some((item) => Number(item.id) === empresa.id)),
-    [empresas, form.data.empresas],
-  );
+  const elegidas = data.empresas.map((e) => Number(e.id));
+  const libres = empresas.filter((e) => !elegidas.includes(e.id));
+  const agregar = () => libres[0] && form.setData('empresas', [...data.empresas, { id: libres[0].id, rol: 'operador' }]);
+  const cambiar = (i, campo, valor) => form.setData('empresas', data.empresas.map((e, j) => (j === i ? { ...e, [campo]: valor } : e)));
+  const quitar = (i) => form.setData('empresas', data.empresas.filter((_, j) => j !== i));
+  const errorEmpresas = errors.empresas ?? Object.entries(errors).find(([k]) => k.startsWith('empresas.'))?.[1];
 
-  const addEmpresa = () => {
-    const next = empresasDisponibles[0];
-    if (!next) return;
-
-    form.setData('empresas', [...form.data.empresas, { id: next.id, rol: 'operador' }]);
-  };
-
-  const updateEmpresa = (index, field, value) => {
-    form.setData(
-      'empresas',
-      form.data.empresas.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, [field]: value } : item,
-      ),
-    );
-  };
-
-  const removeEmpresa = (index) => {
-    form.setData(
-      'empresas',
-      form.data.empresas.filter((_, itemIndex) => itemIndex !== index),
-    );
-  };
-
-  const submit = (event) => {
-    event.preventDefault();
-
-    const options = {
-      preserveScroll: true,
-      onSuccess: () => onClose(),
-    };
-
-    if (isEdit) {
-      form.put(`/admin/usuarios/${usuario.id}`, options);
-    } else {
-      form.post('/admin/usuarios', options);
-    }
+  const guardar = (e) => {
+    e.preventDefault();
+    const opciones = { preserveScroll: true, onSuccess: () => onClose() };
+    if (editando) form.put(`/admin/usuarios/${usuario.id}`, opciones);
+    else form.post('/admin/usuarios', opciones);
   };
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title={isEdit ? 'Editar usuario' : 'Nuevo usuario'}
-      description="Un usuario puede pertenecer a una o varias empresas con un rol distinto en cada una."
-      size="xl"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={form.processing}>
-            Cancelar
-          </Button>
-          <Button type="submit" form="usuario-form" isLoading={form.processing}>
-            {isEdit ? 'Guardar cambios' : 'Crear usuario'}
-          </Button>
-        </>
-      }
-    >
-      <form id="usuario-form" onSubmit={submit} className="space-y-5">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nombre completo" htmlFor="usuario-name" error={form.errors.name} required>
-            <TextInput
-              id="usuario-name"
-              value={form.data.name}
-              onChange={(event) => form.setData('name', event.target.value)}
-              error={form.errors.name}
-              placeholder="Ana Torres"
-            />
-          </Field>
-
-          <Field label="Correo" htmlFor="usuario-email" error={form.errors.email} required>
-            <TextInput
-              id="usuario-email"
-              type="email"
-              value={form.data.email}
-              onChange={(event) => form.setData('email', event.target.value)}
-              error={form.errors.email}
-              placeholder="ana@empresa.com"
-            />
-          </Field>
-
-          <Field
-            label="Contraseña"
-            htmlFor="usuario-password"
-            error={form.errors.password}
-            required={!isEdit}
-            hint={isEdit ? 'Déjala vacía para mantener la contraseña actual.' : 'Mínimo 8 caracteres.'}
-          >
-            <TextInput
-              id="usuario-password"
-              type="password"
-              value={form.data.password}
-              onChange={(event) => form.setData('password', event.target.value)}
-              error={form.errors.password}
-              autoComplete="new-password"
-            />
-          </Field>
-
-          <Field
-            label="Confirmar contraseña"
-            htmlFor="usuario-password-confirmation"
-            error={form.errors.password_confirmation}
-            required={!isEdit}
-          >
-            <TextInput
-              id="usuario-password-confirmation"
-              type="password"
-              value={form.data.password_confirmation}
-              onChange={(event) => form.setData('password_confirmation', event.target.value)}
-              error={form.errors.password_confirmation}
-              autoComplete="new-password"
-            />
-          </Field>
+    <Modal abierto={open} onCerrar={onClose} bloqueado={processing} ancho="lg" titulo={editando ? 'Editar usuario' : 'Nuevo usuario'}
+      detalle={editando ? undefined : 'Ingresará con el correo y la contraseña que pongas aquí.'}
+      pie={<><Boton onClick={onClose} disabled={processing}>Cancelar</Boton><Boton type="submit" form="form-usuario" variante="primario" cargando={processing}>{editando ? 'Guardar cambios' : 'Crear usuario'}</Boton></>}>
+      <form id="form-usuario" onSubmit={guardar} className="space-y-6">
+        <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+          <Campo etiqueta="Nombre completo" error={errors.name}>
+            <input value={data.name} onChange={(e) => form.setData('name', e.target.value)} aria-invalid={Boolean(errors.name)} className={claseInput(errors.name)} />
+          </Campo>
+          <Campo etiqueta="Correo" error={errors.email}>
+            <input type="email" autoComplete="off" value={data.email} onChange={(e) => form.setData('email', e.target.value)} aria-invalid={Boolean(errors.email)} className={claseInput(errors.email)} />
+          </Campo>
+          <CampoClave etiqueta={editando ? 'Contraseña nueva' : 'Contraseña'} opcional={editando} autoComplete="new-password" value={data.password} onChange={(e) => form.setData('password', e.target.value)} error={errors.password}
+            ayuda={editando ? 'Déjala vacía para no cambiarla.' : 'Mínimo 8 caracteres.'} />
+          <CampoClave etiqueta="Repite la contraseña" opcional={editando} autoComplete="new-password" value={data.password_confirmation} onChange={(e) => form.setData('password_confirmation', e.target.value)} error={errors.password_confirmation} />
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Toggle
-            checked={form.data.activo}
-            onChange={(value) => form.setData('activo', value)}
-            label="Usuario activo"
-            description="Si se desactiva, no podrá iniciar sesión."
-          />
-          <Toggle
-            checked={form.data.is_superadmin}
-            onChange={(value) => form.setData('is_superadmin', value)}
-            label="Superadministrador"
-            description="Acceso total al panel de empresas, usuarios y locales."
-          />
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+        <section className="border-t border-slate-200 pt-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h4 className="text-sm font-semibold text-slate-800">Empresas asignadas</h4>
-              <p className="mt-0.5 text-xs text-slate-500">
-                El usuario verá un selector para cambiar de empresa al iniciar sesión.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              icon={Plus}
-              onClick={addEmpresa}
-              disabled={empresasDisponibles.length === 0}
-            >
-              Agregar empresa
-            </Button>
+            <div className="min-w-0"><h3 className="text-base font-semibold text-slate-950">Empresas donde trabaja</h3><p className="text-sm text-slate-600">Puede estar en varias, con un rol distinto en cada una.</p></div>
+            <Boton tamano="sm" icono={Plus} onClick={agregar} disabled={libres.length === 0}>Agregar empresa</Boton>
           </div>
-
-          {form.data.empresas.length === 0 && (
-            <p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-5 text-center text-sm text-slate-500">
-              Sin empresas asignadas. El usuario no podrá operar hasta que se le asigne una.
-            </p>
-          )}
-
-          <div className="mt-4 space-y-2">
-            {form.data.empresas.map((item, index) => (
-              <div
-                key={`${item.id}-${index}`}
-                className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center"
-              >
-                <Select
-                  value={item.id}
-                  onChange={(event) => updateEmpresa(index, 'id', Number(event.target.value))}
-                  className="sm:flex-1"
-                >
-                  {empresas.map((empresa) => (
-                    <option
-                      key={empresa.id}
-                      value={empresa.id}
-                      disabled={
-                        Number(empresa.id) !== Number(item.id) &&
-                        form.data.empresas.some((selected) => Number(selected.id) === empresa.id)
-                      }
-                    >
-                      {empresa.nombre} · {empresa.ruc}
-                      {!empresa.estado ? ' (inactiva)' : ''}
-                    </option>
-                  ))}
-                </Select>
-
-                <Select
-                  value={item.rol}
-                  onChange={(event) => updateEmpresa(index, 'rol', event.target.value)}
-                  className="sm:w-44"
-                >
-                  <option value="operador">Operador</option>
-                  <option value="admin">Administrador</option>
-                </Select>
-
-                <button
-                  type="button"
-                  onClick={() => removeEmpresa(index)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 transition hover:bg-red-50"
-                >
-                  <Trash2 size={14} />
-                  Quitar
-                </button>
-              </div>
+          {data.empresas.length === 0 && <p className="mt-3 rounded-control bg-amber-50 px-4 py-3 text-amber-950">{data.is_superadmin ? 'No hace falta: un superadministrador entra a todas.' : 'Sin una empresa podrá iniciar sesión, pero no vender ni ver nada.'}</p>}
+          <ul className="mt-3 space-y-2">
+            {data.empresas.map((fila, i) => (
+              <li key={fila.id} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                <select aria-label="Empresa" value={fila.id} onChange={(e) => cambiar(i, 'id', Number(e.target.value))} className={claseInput(false, 'mt-0 min-w-0 basis-full sm:flex-1 sm:basis-auto')}>
+                  {empresas.map((e) => <option key={e.id} value={e.id} disabled={e.id !== Number(fila.id) && elegidas.includes(e.id)}>{e.nombre} · {e.ruc}{!e.estado ? ' (inactiva)' : ''}</option>)}
+                </select>
+                <select aria-label="Rol en la empresa" value={fila.rol} onChange={(e) => cambiar(i, 'rol', e.target.value)} className={claseInput(false, 'mt-0 w-auto flex-1 sm:w-44 sm:flex-none')}>
+                  <option value="operador">Operador</option><option value="admin">Administrador</option>
+                </select>
+                <BotonIcono icono={Trash2} etiqueta="Quitar esta empresa" tono="peligro" onClick={() => quitar(i)} />
+              </li>
             ))}
-          </div>
+          </ul>
+          <TextoError>{errorEmpresas}</TextoError>
+        </section>
 
-          {form.errors.empresas && (
-            <p className="mt-2 text-xs font-medium text-red-600">{form.errors.empresas}</p>
-          )}
-        </div>
+        <section className="grid gap-5 border-t border-slate-200 pt-5 sm:grid-cols-2">
+          <div><Interruptor activo={data.activo} onCambio={(v) => form.setData('activo', v)} etiqueta="Usuario activo" ayuda="Si lo desactivas, no podrá iniciar sesión." /><TextoError>{errors.activo}</TextoError></div>
+          <div><Interruptor activo={data.is_superadmin} onCambio={(v) => form.setData('is_superadmin', v)} etiqueta="Superadministrador" ayuda="Entra a todas las empresas y a esta administración." /><TextoError>{errors.is_superadmin}</TextoError></div>
+        </section>
       </form>
-    </Dialog>
+    </Modal>
   );
 }

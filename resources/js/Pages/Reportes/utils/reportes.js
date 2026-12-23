@@ -1,4 +1,5 @@
 // Periodos, textos y formatos compartidos por Reportes y el panel de inicio.
+import { formatoFecha, formatoHora } from '@/Pages/Ventas/utils/fecha';
 import { formatoSoles } from '@/Pages/Ventas/utils/venta';
 
 export const DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -45,9 +46,10 @@ export const rangoConArticulo = (desde, hasta) => `${desde === hasta ? 'el' : 'd
 export const fechaConDia = (s) => `${DIAS[diaSemana(s)].slice(0, 3)} ${corta(s, false)}`;
 export const fechaCorta = (s) => corta(s, false);
 export const mesCorto = (aaaaMm) => `${MESES[Number(aaaaMm.slice(5, 7))].slice(0, 3)} ${aaaaMm.slice(2, 4)}`;
-export const hora = (h) => (h === null ? 'Sin hora registrada' : `${String(h).padStart(2, '0')}:00`);
-/** '2026-12-23 09:48:20' → '23/12/2026 09:48' */
-export const fechaHora = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}${s.length > 10 ? ` ${s.slice(11, 16)}` : ''}`;
+/** 15 → '3 p. m.' */
+export const hora = (h) => (h === null ? 'Sin hora registrada' : formatoHora(`${h}:00`).replace(':00', ''));
+/** '2026-12-23 09:48:20' → '23/12/2026 9:48 a. m.' */
+export const fechaHora = (s) => `${formatoFecha(s)} ${formatoHora(s.slice(11))}`.trim();
 
 export const soles = formatoSoles;
 export const numero = (n, decimales = 0) => (Number(n) || 0).toLocaleString('es-PE', { maximumFractionDigits: decimales });

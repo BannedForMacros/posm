@@ -1,50 +1,18 @@
-import PrimaryButton from '@/Components/PrimaryButton';
+import React from 'react';
+import { router, useForm, usePage } from '@inertiajs/react';
+import { LogOut } from 'lucide-react';
 import GuestLayout from '@/Layouts/GuestLayout';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Boton } from '@/Components/kit';
 
 export default function VerifyEmail({ status }) {
-    const { post, processing } = useForm({});
-
-    const submit = (e) => {
-        e.preventDefault();
-
-        post(route('verification.send'));
-    };
-
-    return (
-        <GuestLayout>
-            <Head title="Email Verification" />
-
-            <div className="mb-4 text-sm text-gray-600">
-                Thanks for signing up! Before getting started, could you verify
-                your email address by clicking on the link we just emailed to
-                you? If you didn't receive the email, we will gladly send you
-                another.
-            </div>
-
-            {status === 'verification-link-sent' && (
-                <div className="mb-4 text-sm font-medium text-green-600">
-                    A new verification link has been sent to the email address
-                    you provided during registration.
-                </div>
-            )}
-
-            <form onSubmit={submit}>
-                <div className="mt-4 flex items-center justify-between">
-                    <PrimaryButton disabled={processing}>
-                        Resend Verification Email
-                    </PrimaryButton>
-
-                    <Link
-                        href={route('logout')}
-                        method="post"
-                        as="button"
-                        className="rounded-md text-sm text-gray-600 underline hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-marca-500 focus:ring-offset-2"
-                    >
-                        Log Out
-                    </Link>
-                </div>
-            </form>
-        </GuestLayout>
-    );
+  const { post, processing } = useForm({});
+  const correo = usePage().props.auth?.user?.email;
+  const enviar = (e) => { e.preventDefault(); post(route('verification.send')); };
+  return (
+    <GuestLayout titulo="Confirma tu correo" estado={status === 'verification-link-sent' ? 'Te enviamos un enlace nuevo.' : undefined}
+      detalle={<>Abre el enlace que enviamos a <strong className="break-all font-semibold text-slate-950">{correo ?? 'tu correo'}</strong>. Si no lo ves, revisa la carpeta de no deseados o pide otro.</>}
+      accion={<Boton variante="suave" icono={LogOut} onClick={() => router.post(route('logout'))}>Cerrar sesión</Boton>}>
+      <form onSubmit={enviar}><Boton type="submit" variante="primario" tamano="lg" cargando={processing} className="w-full">Enviar otro enlace</Boton></form>
+    </GuestLayout>
+  );
 }

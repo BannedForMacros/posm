@@ -36,7 +36,7 @@ const EntradaDescuento = ({ entrada, activo, campoRef, autoFocus, onCambio, onFo
             onMouseDown={sinRobarFoco}
             onClick={() => { onCambio({ tipo: t, valor: '' }); campoRef.current?.focus(); }}
             className={cn('w-12 rounded-lg text-lg font-bold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-600',
-              entrada.tipo === t ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-white')}>
+              entrada.tipo === t ? 'bg-white text-slate-950 shadow-[0_1px_3px_rgb(15_24_48/0.18)]' : 'text-slate-700 hover:text-slate-950')}>
             {t}
           </button>
         ))}

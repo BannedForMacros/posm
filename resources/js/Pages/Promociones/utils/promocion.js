@@ -3,7 +3,7 @@ import { calcularVenta } from '@/Pages/Pos/utils/precios';
 import { formatoCantidad, formatoSoles } from '@/Pages/Ventas/utils/venta';
 
 export const TIPOS = {
-  porcentaje: { nombre: 'Porcentaje de descuento', ayuda: 'Rebaja un % del precio. Ej. 20 % menos.' },
+  porcentaje: { nombre: 'Porcentaje de descuento', ayuda: 'Rebaja un % del precio. Ej. 20\u00a0% menos.' },
   precio: { nombre: 'Precio especial', ayuda: 'Se cobra otro precio mientras dure. Ej. a S/ 4.50.' },
   lleva_paga: { nombre: 'Lleva más, paga menos', ayuda: 'Regala unidades del mismo artículo. Ej. 3 x 2.' },
   por_cantidad: { nombre: 'Descuento por cantidad', ayuda: 'Rebaja un % a quien lleva varias. Ej. desde 6.' },
@@ -47,6 +47,14 @@ export const regla = (p) => ({
   lleva_paga: () => `Lleva ${p.lleva}, paga ${p.paga}`,
   por_cantidad: () => `${num(p.valor)} % desde ${num(p.desde)} unidades`,
 }[p.tipo]?.() ?? '');
+
+/** Lo mismo en corto, para la etiqueta de góndola: "3 × 2", "−20 %", "S/ 4.50". */
+export const etiqueta = (p) => ({
+  porcentaje: () => (Number(p.valor) > 0 ? { grande: `−${num(p.valor)} %` } : null),
+  precio: () => (Number(p.valor) > 0 ? { grande: formatoSoles(p.valor) } : null),
+  lleva_paga: () => (Number(p.lleva) > 0 && Number(p.paga) > 0 ? { grande: `${Number(p.lleva)} × ${Number(p.paga)}` } : null),
+  por_cantidad: () => (Number(p.valor) > 0 ? { grande: `−${num(p.valor)} %`, chica: Number(p.desde) > 0 ? `desde ${num(p.desde)}` : undefined } : null),
+}[p.tipo]?.() ?? null);
 
 export const PRECIO_EJEMPLO = 10;
 

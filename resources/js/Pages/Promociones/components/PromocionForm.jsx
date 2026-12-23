@@ -1,16 +1,15 @@
 // Crear o editar una promoción. Cada tipo se explica con un ejemplo que cambia al escribir.
 import React, { useEffect, useRef, useState } from 'react';
-import Modal from '@/Components/ui/Modal';
+import { AvisoError, Boton, Campo, Modal, TextoError, claseInput, foco } from '@/Components/kit';
 import { cn } from '@/lib/utils';
-import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/ArticuloForm';
-import { limpiarCantidad, limpiarPrecio } from '@/Pages/Ventas/utils/venta';
-import { AvisoError, FORMULARIO, InputMonto, TextoError, claseInput } from '@/Pages/Caja/components/comunes';
+import { InputMonto } from '@/Pages/Caja/components/comunes';
 import { pedir } from '@/Pages/Caja/utils/caja';
+import { limpiarCantidad, limpiarPrecio } from '@/Pages/Ventas/utils/venta';
 import { DIAS, PRECIO_EJEMPLO, TIPOS, ejemplo, regla, textoDias } from '../utils/promocion';
 import BuscadorArticulo from './BuscadorArticulo';
+import Etiqueta from './Etiqueta';
 
 const TODOS = DIAS.map((d) => d.n);
-const foco = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-500 focus-visible:ring-offset-2';
 const texto = (n) => (n === null || n === undefined ? '' : String(Number(n)));
 
 const nueva = (hoy) => ({
@@ -24,7 +23,7 @@ const valoresDe = (p) => ({
 });
 
 const InputPorcentaje = ({ valor, onCambio, error, ...props }) => (
-  <span className="relative mt-1 block">
+  <span className="relative mt-1.5 block">
     <input type="text" inputMode="decimal" autoComplete="off" value={valor} aria-invalid={Boolean(error)}
       className={claseInput(error, 'mt-0 pl-4 pr-11 text-right tabular-nums')} onChange={(e) => onCambio(limpiarPrecio(e.target.value))} {...props} />
     <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-base text-slate-500" aria-hidden="true">%</span>
@@ -33,11 +32,18 @@ const InputPorcentaje = ({ valor, onCambio, error, ...props }) => (
 
 const Opcion = ({ activa, onElegir, titulo, children }) => (
   <button type="button" role="radio" aria-checked={activa} onClick={onElegir}
-    className={cn('min-h-[44px] rounded-lg border px-4 py-2.5 text-left transition-colors duration-150', foco,
+    className={cn('min-h-[42px] rounded-control border px-3.5 py-2 text-left transition-colors duration-150', foco,
       activa ? 'border-marca-600 bg-marca-50' : 'border-slate-300 hover:bg-slate-50')}>
-    <span className="block text-base font-semibold text-slate-950">{titulo}</span>
-    {children && <span className="mt-0.5 block text-[15px] text-slate-600">{children}</span>}
+    <span className={cn('block font-semibold', activa ? 'text-marca-900' : 'text-slate-950')}>{titulo}</span>
+    {children && <span className="mt-0.5 block text-sm text-slate-600">{children}</span>}
   </button>
+);
+
+const Seccion = ({ titulo, children }) => (
+  <section className="border-t border-slate-200 pt-5 first:border-t-0 first:pt-0">
+    <h3 className="mb-2.5 font-semibold text-slate-950">{titulo}</h3>
+    {children}
+  </section>
 );
 
 const PromocionForm = ({ isOpen, promocion, familias, hoy, onClose, onGuardada }) => {
@@ -73,7 +79,7 @@ const PromocionForm = ({ isOpen, promocion, familias, hoy, onClose, onGuardada }
     if (!v.nombre.trim() && !sugerido) e.nombre = 'Ponle un nombre a la promoción.';
     else if (v.nombre.trim() && v.nombre.trim().length < 3) e.nombre = 'Escribe un nombre más claro.';
     if (v.tipo === 'precio' && !(valor > 0)) e.valor = 'Escribe el precio de la promoción.';
-    if (['porcentaje', 'por_cantidad'].includes(v.tipo) && !(valor > 0 && valor <= 100)) e.valor = 'Escribe un descuento entre 0 y 100 %.';
+    if (['porcentaje', 'por_cantidad'].includes(v.tipo) && !(valor > 0 && valor <= 100)) e.valor = 'Escribe un descuento entre 0 y 100\u00a0%.';
     if (v.tipo === 'por_cantidad' && !(Number(v.desde) > 0)) e.desde = 'Escribe desde qué cantidad aplica.';
     if (v.tipo === 'lleva_paga') {
       if (!(Number(v.lleva) >= 2)) e.lleva = 'De 2 en adelante.';
@@ -126,124 +132,108 @@ const PromocionForm = ({ isOpen, promocion, familias, hoy, onClose, onGuardada }
 
   const alternarDia = (n) => poner('dias')(v.dias.includes(n) ? v.dias.filter((d) => d !== n) : [...v.dias, n].sort((a, b) => a - b));
 
-  return (
-    <Modal isOpen={isOpen} onClose={guardando ? () => {} : onClose} title={promocion ? 'Editar promoción' : 'Nueva promoción'}>
-      <form ref={formRef} onSubmit={guardar} noValidate className={cn('space-y-6 p-1', FORMULARIO)}>
-        <section>
-          <h3 className="text-base font-semibold text-slate-950">¿Qué ofreces?</h3>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Tipo de promoción">
-            {Object.entries(TIPOS).map(([clave, t]) => (
-              <Opcion key={clave} activa={v.tipo === clave} titulo={t.nombre} onElegir={() => ponerTipo(clave)}>{t.ayuda}</Opcion>
-            ))}
-          </div>
+  const numero = (campo, etiqueta, props = {}) => (
+    <Campo etiqueta={etiqueta} error={errores[campo]}>
+      <input type="text" inputMode="numeric" autoComplete="off" value={v[campo]} aria-invalid={Boolean(errores[campo])} className={claseInput(errores[campo], 'text-right tabular-nums')}
+        onChange={(e) => poner(campo)(e.target.value.replace(/\D/g, '').slice(0, 3))} {...props} />
+    </Campo>
+  );
 
-          <div className="mt-4 grid grid-cols-2 gap-4">
-            {v.tipo === 'lleva_paga' ? (
-              <>
-                <Campo label="Lleva" requerido error={errores.lleva}>
-                  <input type="text" inputMode="numeric" autoComplete="off" value={v.lleva} aria-invalid={Boolean(errores.lleva)}
-                    className={claseInput(errores.lleva, 'text-right tabular-nums')} onChange={(e) => poner('lleva')(e.target.value.replace(/\D/g, '').slice(0, 3))} />
-                </Campo>
-                <Campo label="Paga" requerido error={errores.paga}>
-                  <input type="text" inputMode="numeric" autoComplete="off" value={v.paga} aria-invalid={Boolean(errores.paga)}
-                    className={claseInput(errores.paga, 'text-right tabular-nums')} onChange={(e) => poner('paga')(e.target.value.replace(/\D/g, '').slice(0, 3))} />
-                </Campo>
-              </>
-            ) : (
-              <>
-                {v.tipo === 'por_cantidad' && (
-                  <Campo label="Desde (cantidad)" requerido error={errores.desde}>
-                    <input type="text" inputMode="decimal" autoComplete="off" placeholder="Ej. 6" value={v.desde} aria-invalid={Boolean(errores.desde)}
-                      className={claseInput(errores.desde, 'text-right tabular-nums')} onChange={(e) => poner('desde')(limpiarCantidad(e.target.value))} />
-                  </Campo>
-                )}
-                <div className={v.tipo === 'por_cantidad' ? '' : 'col-span-2'}>
-                  <Campo label={v.tipo === 'precio' ? 'Precio de la promoción' : 'Descuento'} requerido error={errores.valor}>
+  return (
+    <Modal abierto={isOpen} onCerrar={onClose} bloqueado={guardando} ancho="lg" titulo={promocion ? 'Editar promoción' : 'Nueva promoción'} pie={(
+      <>
+        <Boton onClick={onClose} disabled={guardando}>Cancelar</Boton>
+        <Boton type="submit" form="form-promocion" variante="primario" cargando={guardando}>{guardando ? 'Guardando' : promocion ? 'Guardar cambios' : 'Crear promoción'}</Boton>
+      </>
+    )}>
+      <form id="form-promocion" ref={formRef} onSubmit={guardar} noValidate className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_232px]">
+        <div className="min-w-0 space-y-5">
+          <AvisoError>{errores.general}</AvisoError>
+          <Seccion titulo="¿Qué ofreces?">
+            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Tipo de promoción">
+              {Object.entries(TIPOS).map(([clave, t]) => (
+                <Opcion key={clave} activa={v.tipo === clave} titulo={t.nombre} onElegir={() => ponerTipo(clave)}>{t.ayuda}</Opcion>
+              ))}
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-4">
+              {v.tipo === 'lleva_paga' ? <>{numero('lleva', 'Lleva')}{numero('paga', 'Paga')}</> : (
+                <>
+                  {v.tipo === 'por_cantidad' && numero('desde', 'Desde cuántas unidades', { inputMode: 'decimal', placeholder: 'Ej. 6', onChange: (e) => poner('desde')(limpiarCantidad(e.target.value)) })}
+                  <Campo etiqueta={v.tipo === 'precio' ? 'Precio de la promoción' : 'Descuento'} error={errores.valor}>
                     {v.tipo === 'precio'
                       ? <InputMonto valor={v.valor} error={errores.valor} placeholder="0.00" onCambio={poner('valor')} />
                       : <InputPorcentaje valor={v.valor} error={errores.valor} placeholder="Ej. 20" onCambio={poner('valor')} />}
                   </Campo>
-                </div>
-              </>
-            )}
-          </div>
-        </section>
+                </>
+              )}
+            </div>
+          </Seccion>
 
-        <section className="border-t border-slate-200 pt-5">
-          <h3 className="text-base font-semibold text-slate-950">¿A qué se aplica?</h3>
-          <div className="mt-2 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Alcance">
-            {[['articulo', 'Un artículo'], ['familia', 'Una familia'], ['todo', 'Toda la tienda']].filter(([c]) => c !== 'todo' || v.tipo !== 'precio').map(([clave, t]) => (
-              <Opcion key={clave} activa={v.alcance === clave} titulo={t} onElegir={() => poner('alcance')(clave)} />
-            ))}
-          </div>
-          <TextoError>{errores.alcance}</TextoError>
-          {v.alcance === 'articulo' && (
-            <div className="mt-4"><BuscadorArticulo articulo={v.articulo} error={errores.codarticulo} onElegir={(a) => { poner('articulo')(a); setErrores((p) => ({ ...p, codarticulo: undefined })); }} /></div>
-          )}
-          {v.alcance === 'familia' && (
-            <div className="mt-4">
-              <Campo label="Familia" error={errores.codfamilia} ayuda={familias.length ? undefined : 'Aún no hay familias. Créalas en Mantenimiento.'}>
+          <Seccion titulo="¿A qué se aplica?">
+            <div className={cn('grid gap-2', v.tipo === 'precio' ? 'grid-cols-2' : 'sm:grid-cols-3')} role="radiogroup" aria-label="Alcance">
+              {[['articulo', 'Un artículo'], ['familia', 'Una familia'], ['todo', 'Toda la tienda']].filter(([c]) => c !== 'todo' || v.tipo !== 'precio').map(([clave, t]) => (
+                <Opcion key={clave} activa={v.alcance === clave} titulo={t} onElegir={() => poner('alcance')(clave)} />
+              ))}
+            </div>
+            <TextoError>{errores.alcance}</TextoError>
+            {v.alcance === 'articulo' && (
+              <div className="mt-4"><BuscadorArticulo articulo={v.articulo} error={errores.codarticulo} onElegir={(a) => { poner('articulo')(a); setErrores((p) => ({ ...p, codarticulo: undefined })); }} /></div>
+            )}
+            {v.alcance === 'familia' && (
+              <Campo etiqueta="Familia" className="mt-4" error={errores.codfamilia} ayuda={familias.length ? undefined : 'Aún no hay familias. Créalas en Familias.'}>
                 <select className={claseInput(errores.codfamilia, 'pr-9')} value={v.codfamilia} aria-invalid={Boolean(errores.codfamilia)} onChange={(e) => poner('codfamilia')(e.target.value)}>
                   <option value="">Elige una familia</option>
                   {familias.map((f) => <option key={f.codfamilia} value={f.codfamilia}>{f.nombre}</option>)}
                 </select>
               </Campo>
+            )}
+          </Seccion>
+
+          <Seccion titulo="¿Cuándo?">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Campo etiqueta="Empieza" error={errores.inicia}>
+                <input type="date" value={v.inicia} aria-invalid={Boolean(errores.inicia)} className={claseInput(errores.inicia)} onChange={(e) => poner('inicia')(e.target.value)} />
+              </Campo>
+              <Campo etiqueta="Último día" opcional error={errores.termina} ayuda="Vacío: sin fecha de fin.">
+                <input type="date" value={v.termina} min={v.inicia} aria-invalid={Boolean(errores.termina)} className={claseInput(errores.termina)} onChange={(e) => poner('termina')(e.target.value)} />
+              </Campo>
             </div>
-          )}
-        </section>
-
-        <div className="rounded-lg bg-slate-100 px-4 py-3" aria-live="polite">
-          <p className="text-[15px] font-medium text-slate-600">
-            Así se cobra{muestra && !conPrecioReal && v.tipo !== 'precio' ? `, por ejemplo con un precio de S/ ${PRECIO_EJEMPLO}.00` : ''}
-          </p>
-          {muestra ? (
-            <>
-              <p className="mt-0.5 text-lg font-semibold tabular-nums text-slate-950">{muestra.texto}</p>
-              {muestra.detalle && <p className="mt-0.5 text-[15px] text-slate-700">{muestra.detalle}</p>}
-              {muestra.aviso && <p className="mt-1 text-[15px] font-medium text-amber-800">{muestra.aviso}</p>}
-            </>
-          ) : <p className="mt-0.5 text-[15px] text-slate-700">Completa los datos de arriba y aquí verás un ejemplo.</p>}
-        </div>
-
-        <section className="border-t border-slate-200 pt-5">
-          <h3 className="text-base font-semibold text-slate-950">¿Cuándo?</h3>
-          <div className="mt-2 grid gap-4 sm:grid-cols-2">
-            <Campo label="Empieza" requerido error={errores.inicia}>
-              <input type="date" value={v.inicia} aria-invalid={Boolean(errores.inicia)} className={claseInput(errores.inicia)} onChange={(e) => poner('inicia')(e.target.value)} />
-            </Campo>
-            <Campo label="Termina" error={errores.termina} ayuda="Ese día todavía vale. Vacío: sin fecha de fin.">
-              <input type="date" value={v.termina} min={v.inicia} aria-invalid={Boolean(errores.termina)} className={claseInput(errores.termina)} onChange={(e) => poner('termina')(e.target.value)} />
-            </Campo>
-          </div>
-          <div className="mt-4" role="group" aria-label="Días de la semana">
-            <p className="text-[15px] font-medium text-slate-700">Días</p>
-            <div className="mt-1 grid grid-cols-4 gap-2 sm:grid-cols-7">
+            <div className="mt-4 grid grid-cols-7 gap-1.5" role="group" aria-label="Días de la semana">
               {DIAS.map((d) => {
                 const activo = v.dias.includes(d.n);
                 return (
                   <button key={d.n} type="button" aria-pressed={activo} aria-label={d.nombre} onClick={() => alternarDia(d.n)}
-                    className={cn('min-h-[44px] rounded-lg border text-[15px] font-semibold transition-colors duration-150', foco,
+                    className={cn('min-h-[42px] rounded-control border text-sm font-semibold transition-colors duration-150', foco,
                       activo ? 'border-marca-600 bg-marca-50 text-marca-900' : 'border-slate-300 text-slate-600 hover:bg-slate-50')}>
                     {d.corto}
                   </button>
                 );
               })}
             </div>
-            {errores.dias ? <TextoError>{errores.dias}</TextoError> : v.dias.length > 0 && <p className="mt-1.5 text-[15px] text-slate-600">{textoDias(v.dias)}. Toca un día para quitarlo o ponerlo.</p>}
-          </div>
-        </section>
+            {errores.dias ? <TextoError>{errores.dias}</TextoError> : v.dias.length > 0 && <p className="mt-1.5 text-sm text-slate-600">{textoDias(v.dias)}. Toca un día para quitarlo o ponerlo.</p>}
+          </Seccion>
 
-        <section className="border-t border-slate-200 pt-5">
-          <Campo label="Nombre" error={errores.nombre} ayuda="Aparece en el punto de venta y en el ticket. Si lo dejas vacío se usa el sugerido.">
-            <input type="text" maxLength={60} value={v.nombre} placeholder={sugerido || 'Ej. Oferta de fin de mes'} aria-invalid={Boolean(errores.nombre)}
-              className={claseInput(errores.nombre)} onChange={(e) => poner('nombre')(e.target.value)} />
-          </Campo>
-        </section>
-
-        <AvisoError>{errores.general}</AvisoError>
-        <div className="pie">
-          <PieFormulario onCancelar={onClose} onGuardar={guardar} guardando={guardando} textoGuardar={promocion ? 'Guardar cambios' : 'Crear promoción'} />
+          <Seccion titulo="¿Cómo se llama?">
+            <Campo etiqueta="Nombre" opcional error={errores.nombre} ayuda="Sale en el punto de venta y en el ticket. Vacío: se usa el sugerido.">
+              <input type="text" maxLength={60} value={v.nombre} placeholder={sugerido || 'Ej. Oferta de fin de mes'} aria-invalid={Boolean(errores.nombre)}
+                className={claseInput(errores.nombre)} onChange={(e) => poner('nombre')(e.target.value)} />
+            </Campo>
+          </Seccion>
         </div>
+
+        <aside className="rounded-tarjeta bg-slate-100 p-4 md:sticky md:top-0" aria-live="polite" aria-label="Así se cobra">
+          <Etiqueta promocion={v} grande />
+          <p className="mt-4 text-sm font-medium text-slate-600">
+            Así se cobra{muestra && !conPrecioReal && v.tipo !== 'precio' ? `, por ejemplo a S/ ${PRECIO_EJEMPLO}.00` : ''}
+          </p>
+          {muestra ? (
+            <>
+              <p className="mt-0.5 font-semibold tabular-nums text-slate-950">{muestra.texto}</p>
+              {muestra.detalle && <p className="mt-1 text-sm text-slate-700">{muestra.detalle}</p>}
+              {muestra.aviso && <p className="mt-1.5 text-sm font-medium text-amber-800">{muestra.aviso}</p>}
+            </>
+          ) : <p className="mt-0.5 text-sm text-slate-700">Completa la rebaja y aquí verás un ejemplo.</p>}
+        </aside>
       </form>
     </Modal>
   );

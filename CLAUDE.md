@@ -51,6 +51,13 @@ mientras que el POS de escritorio sigue sobre la base **MySQL** remota (ver secc
 - **Tests**: `tests/Feature/Admin/MultitenancyTest.php` cubre panel, membresías múltiples, cambio
   de empresa y aislamiento por tenant.
 
+## Diseño (dic 2026)
+
+- Lee `DESIGN.md` antes de tocar cualquier pantalla. Es un producto de Data Business (dbperu.com) y usa su paleta.
+- Toda la interfaz sale de `resources/js/Components/kit` (botones, tabla, ventana, avisos, página). No se usan `Swal` ni otros kits.
+- En ventanas del kit, el campo inicial lleva `data-autofocus` (no `autoFocus`).
+- Mensajes de Laravel en español: `lang/es`. Portada pública: `Pages/Welcome.jsx` y `Pages/Landing`.
+
 ## Caja y punto de venta (dic 2026)
 
 - **POS** en `/pos` (`resources/js/Pages/Pos`), a pantalla completa. Reemplaza al modal "Crear venta".

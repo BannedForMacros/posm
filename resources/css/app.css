@@ -4,9 +4,9 @@
 
 @layer base {
     html { -webkit-tap-highlight-color: transparent; scrollbar-color: #b6c0d2 transparent; }
-    ::selection { background: #1f5ae0; color: #fff; }
-    input, textarea { caret-color: #1f5ae0; }
-    h1, h2, h3 { text-wrap: balance; }
+    ::selection { background: #1652a8; color: #fff; }
+    input, textarea { caret-color: #1652a8; }
+    h1, h2, h3 { text-wrap: balance; font-family: theme('fontFamily.titulo'); letter-spacing: -0.02em; }
     /* Los números de una tabla se leen en columna. */
     table, dd, .rdt_Table { font-variant-numeric: tabular-nums; }
     a, button, summary { text-underline-offset: 3px; }
@@ -21,5 +21,6 @@
         --d: 7px;
         -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--d)) 100%;
         mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--d)) 100%;
+        clip-path: inset(0 0 1.5px); /* sin esto queda una línea de un píxel bajo los dientes */
     }
 }

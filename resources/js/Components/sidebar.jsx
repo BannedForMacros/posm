@@ -27,7 +27,7 @@ export default function Sidebar({ collapsed: plegado, onToggleCollapse, mobileOp
 
   return (
     <MenuLateral plegado={plegado} onPlegar={onToggleCollapse} abierto={mobileOpen} onCerrar={onCloseMobile} destacado={(
-      <Link href="/pos" title={plegado ? 'Vender' : undefined} className={cn('flex min-h-[48px] items-center gap-3 rounded-control bg-marca-600 px-3.5 text-base font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] transition-[background-color,transform] duration-150 hover:bg-marca-500 motion-safe:active:scale-[0.98]', focoOscuro, plegado && 'lg:justify-center lg:px-0')}>
+      <Link href="/pos" title={plegado ? 'Vender' : undefined} className={cn('flex min-h-[48px] items-center gap-3 rounded-control bg-acento-500 px-3.5 text-base font-bold text-tinta-950 transition-[background-color,transform] duration-150 hover:bg-acento-400 motion-safe:active:scale-[0.98]', focoOscuro, plegado && 'lg:justify-center lg:px-0')}>
         <ScanBarcode className="h-[22px] w-[22px] shrink-0" aria-hidden="true" /><span className={cn(plegado && 'lg:sr-only')}>Vender</span>
       </Link>
     )}>

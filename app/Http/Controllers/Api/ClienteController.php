@@ -86,7 +86,7 @@ class ClienteController extends Controller
 
         $ventas = DB::table('ventas')->where('RUCEMPRESA', $ruc)->where('ID_CLIENTE', $cliente->id)->count();
         if ($ventas > 0) {
-            return response()->json(['message' => "No se puede eliminar: tiene {$ventas} venta(s) registrada(s)."], 422);
+            return response()->json(['message' => "No se puede eliminar: tiene ".($ventas === 1 ? 'una venta registrada' : "{$ventas} ventas registradas")."."], 422);
         }
 
         $cliente->delete();

@@ -26,10 +26,10 @@ class UsuarioController extends Controller
         $usuarios = User::query()
             ->with(['empresas' => fn ($query) => $query->orderBy('empresas.razon_social')])
             ->when($filters['search'] !== '', function ($query) use ($filters) {
-                $search = '%'.$filters['search'].'%';
+                $search = '%'.mb_strtolower($filters['search']).'%';
                 $query->where(function ($query) use ($search) {
-                    $query->where('name', 'like', $search)
-                        ->orWhere('email', 'like', $search);
+                    $query->whereRaw('LOWER(name) LIKE ?', [$search])
+                        ->orWhereRaw('LOWER(email) LIKE ?', [$search]);
                 });
             })
             ->when($filters['rol'] === 'superadmin', fn ($query) => $query->where('is_superadmin', true))

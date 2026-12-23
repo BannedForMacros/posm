@@ -1,179 +1,44 @@
 import React, { useEffect } from 'react';
-import { useForm } from '@inertiajs/react';
-import Dialog from '@/Components/admin/Dialog';
-import { Field, TextInput, Toggle } from '@/Components/admin/FormControls';
-import { Button } from '@/Components/ui/Button';
+import { Boton, Campo, Interruptor, Modal, claseInput } from '@/Components/kit';
+import useFormulario from '@/Pages/Auth/components/useFormulario';
 
-const emptyForm = {
-  ruc: '',
-  razon_social: '',
-  nombre_comercial: '',
-  direccion: '',
-  telefono: '',
-  email: '',
-  estado: true,
-};
+const VACIO = { ruc: '', razon_social: '', nombre_comercial: '', direccion: '', telefono: '', email: '', estado: true };
 
 export default function EmpresaFormModal({ open, onClose, empresa = null }) {
-  const isEdit = Boolean(empresa?.id);
-  const form = useForm(emptyForm);
+  const editando = Boolean(empresa?.id);
+  const form = useFormulario(VACIO);
+  const { data, errors, processing } = form;
 
   useEffect(() => {
     if (!open) return;
-
     form.clearErrors();
-    form.setData(
-      isEdit
-        ? {
-            ruc: empresa.ruc ?? '',
-            razon_social: empresa.razon_social ?? '',
-            nombre_comercial: empresa.nombre_comercial ?? '',
-            direccion: empresa.direccion ?? '',
-            telefono: empresa.telefono ?? '',
-            email: empresa.email ?? '',
-            estado: Boolean(empresa.estado),
-          }
-        : emptyForm,
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, empresa?.id]);
+    form.setData(editando ? { ...Object.fromEntries(Object.keys(VACIO).map((k) => [k, empresa[k] ?? ''])), estado: Boolean(empresa.estado) } : VACIO);
+  }, [open, empresa?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const submit = (event) => {
-    event.preventDefault();
-
-    const options = {
-      preserveScroll: true,
-      onSuccess: () => onClose(),
-    };
-
-    // En @inertiajs/react v2, transform() no devuelve el form (no es encadenable):
-    // se configura primero y luego se envía.
-    if (isEdit) {
-      // El RUC identifica al tenant y no se puede modificar: no lo enviamos.
-      form.transform(({ ruc, ...data }) => data);
-      form.put(`/admin/empresas/${empresa.id}`, options);
-    } else {
-      form.transform((data) => data);
-      form.post('/admin/empresas', options);
-    }
+  const guardar = (e) => {
+    e.preventDefault();
+    const opciones = { preserveScroll: true, onSuccess: () => onClose() };
+    // En @inertiajs/react v2, transform() no es encadenable: se configura y luego se envía.
+    // El RUC identifica a la empresa y no se puede modificar: al editar no se envía.
+    form.transform(editando ? ({ ruc, ...resto }) => resto : (d) => d);
+    if (editando) form.put(`/admin/empresas/${empresa.id}`, opciones);
+    else form.post('/admin/empresas', opciones);
   };
+  const entrada = (campo, props) => <input value={data[campo]} onChange={(e) => form.setData(campo, e.target.value)} aria-invalid={Boolean(errors[campo])} className={claseInput(errors[campo])} {...props} />;
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title={isEdit ? 'Editar empresa' : 'Nueva empresa'}
-      description={
-        isEdit
-          ? 'Actualiza los datos de contacto y el estado de la empresa.'
-          : 'El RUC será la clave de la empresa en todo el sistema.'
-      }
-      size="lg"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={form.processing}>
-            Cancelar
-          </Button>
-          <Button type="submit" form="empresa-form" isLoading={form.processing}>
-            {isEdit ? 'Guardar cambios' : 'Crear empresa'}
-          </Button>
-        </>
-      }
-    >
-      <form id="empresa-form" onSubmit={submit} className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label="RUC"
-            htmlFor="empresa-ruc"
-            error={form.errors.ruc}
-            required
-            hint={isEdit ? 'El RUC no se puede modificar.' : '11 dígitos, sin espacios.'}
-          >
-            <TextInput
-              id="empresa-ruc"
-              value={form.data.ruc}
-              onChange={(event) => form.setData('ruc', event.target.value)}
-              error={form.errors.ruc}
-              disabled={isEdit}
-              inputMode="numeric"
-              maxLength={11}
-              placeholder="20123456789"
-            />
-          </Field>
-
-          <Field
-            label="Razón social"
-            htmlFor="empresa-razon-social"
-            error={form.errors.razon_social}
-            required
-          >
-            <TextInput
-              id="empresa-razon-social"
-              value={form.data.razon_social}
-              onChange={(event) => form.setData('razon_social', event.target.value)}
-              error={form.errors.razon_social}
-              placeholder="Empresa SAC"
-            />
-          </Field>
-
-          <Field
-            label="Nombre comercial"
-            htmlFor="empresa-nombre-comercial"
-            error={form.errors.nombre_comercial}
-          >
-            <TextInput
-              id="empresa-nombre-comercial"
-              value={form.data.nombre_comercial}
-              onChange={(event) => form.setData('nombre_comercial', event.target.value)}
-              error={form.errors.nombre_comercial}
-              placeholder="Nombre visible en el POS"
-            />
-          </Field>
-
-          <Field label="Teléfono" htmlFor="empresa-telefono" error={form.errors.telefono}>
-            <TextInput
-              id="empresa-telefono"
-              value={form.data.telefono}
-              onChange={(event) => form.setData('telefono', event.target.value)}
-              error={form.errors.telefono}
-              placeholder="999 888 777"
-            />
-          </Field>
-
-          <Field label="Correo" htmlFor="empresa-email" error={form.errors.email}>
-            <TextInput
-              id="empresa-email"
-              type="email"
-              value={form.data.email}
-              onChange={(event) => form.setData('email', event.target.value)}
-              error={form.errors.email}
-              placeholder="contacto@empresa.com"
-            />
-          </Field>
-
-          <Field
-            label="Dirección"
-            htmlFor="empresa-direccion"
-            error={form.errors.direccion}
-            className="sm:col-span-2"
-          >
-            <TextInput
-              id="empresa-direccion"
-              value={form.data.direccion}
-              onChange={(event) => form.setData('direccion', event.target.value)}
-              error={form.errors.direccion}
-              placeholder="Av. Principal 123"
-            />
-          </Field>
-        </div>
-
-        <Toggle
-          checked={form.data.estado}
-          onChange={(value) => form.setData('estado', value)}
-          label="Empresa activa"
-          description="Si se desactiva, sus usuarios no podrán seleccionarla para operar."
-        />
+    <Modal abierto={open} onCerrar={onClose} bloqueado={processing} ancho="lg" titulo={editando ? 'Editar empresa' : 'Nueva empresa'}
+      detalle={editando ? `RUC ${empresa.ruc}. No se puede cambiar.` : 'Después podrás agregarle locales y usuarios.'}
+      pie={<><Boton onClick={onClose} disabled={processing}>Cancelar</Boton><Boton type="submit" form="form-empresa" variante="primario" cargando={processing}>{editando ? 'Guardar cambios' : 'Crear empresa'}</Boton></>}>
+      <form id="form-empresa" onSubmit={guardar} className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+        {!editando && <Campo etiqueta="RUC" ayuda={`${data.ruc.length} de 11 dígitos. No se podrá cambiar.`} error={errors.ruc}>{entrada('ruc', { inputMode: 'numeric', maxLength: 11, autoFocus: true })}</Campo>}
+        <Campo etiqueta="Razón social" error={errors.razon_social}>{entrada('razon_social')}</Campo>
+        <Campo etiqueta="Nombre comercial" opcional ayuda="Es el que se ve en el sistema." error={errors.nombre_comercial}>{entrada('nombre_comercial')}</Campo>
+        <Campo etiqueta="Teléfono" opcional error={errors.telefono}>{entrada('telefono', { type: 'tel' })}</Campo>
+        <Campo etiqueta="Correo" opcional error={errors.email}>{entrada('email', { type: 'email' })}</Campo>
+        <Campo etiqueta="Dirección" opcional error={errors.direccion} className={editando ? 'sm:col-span-2' : undefined}>{entrada('direccion')}</Campo>
+        <Interruptor activo={data.estado} onCambio={(v) => form.setData('estado', v)} etiqueta="Empresa activa" ayuda="Si la desactivas, sus usuarios no podrán entrar a ella." className="sm:col-span-2" />
       </form>
-    </Dialog>
+    </Modal>
   );
 }

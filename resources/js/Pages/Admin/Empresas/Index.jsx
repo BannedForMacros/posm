@@ -1,205 +1,45 @@
 import React, { useEffect, useState } from 'react';
-import { Link, router } from '@inertiajs/react';
-import { Building2, Eye, LogIn, Pencil, Plus, Users } from 'lucide-react';
-import AdminLayout from '@/Layouts/AdminLayout';
-import PageHeader from '@/Components/admin/PageHeader';
+import { router } from '@inertiajs/react';
+import { Building2, LogIn, Pencil, Plus } from 'lucide-react';
+import { Acciones, Boton, BotonIcono, Buscador, Selector, Vacio } from '@/Components/kit';
+import { Estado, Identidad, Lista, PaginaAdmin, TarjetaFila, plural, useFiltros } from '../components/comunes';
 import EmpresaFormModal from './components/EmpresaFormModal';
-import {
-  DataTable,
-  Pagination,
-  SearchInput,
-  StatusBadge,
-} from '@/Components/admin/TableTools';
-import { Select } from '@/Components/admin/FormControls';
-import { Button } from '@/Components/ui/Button';
+
+const detalle = (e) => `RUC ${e.ruc}${e.nombre !== e.razon_social ? ` · ${e.razon_social}` : ''}`;
+const abrir = (e) => router.visit(`/admin/empresas/${e.id}`);
 
 export default function EmpresasIndex({ empresas, filters }) {
-  const [search, setSearch] = useState(filters.search ?? '');
-  const [estado, setEstado] = useState(filters.estado ?? 'todas');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
+  const { filtros, cambiar, cargando } = useFiltros('/admin/empresas', { search: filters.search ?? '', estado: filters.estado ?? 'todas' });
+  const [ventana, setVentana] = useState(null); // null | {} (nueva) | empresa
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('nueva') === '1') setVentana({}); }, []);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (search === (filters.search ?? '') && estado === (filters.estado ?? 'todas')) {
-        return;
-      }
-
-      router.get(
-        '/admin/empresas',
-        { search, estado },
-        { preserveState: true, replace: true, preserveScroll: true },
-      );
-    }, 350);
-
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, estado]);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('nueva') === '1') {
-      setEditing(null);
-      setModalOpen(true);
-    }
-  }, []);
-
-  const openCreate = () => {
-    setEditing(null);
-    setModalOpen(true);
-  };
-
-  const openEdit = (empresa) => {
-    setEditing(empresa);
-    setModalOpen(true);
-  };
-
-  const enterEmpresa = (empresa) => {
-    router.post(`/empresa-activa/${empresa.id}`, { destino: 'dashboard' });
-  };
-
-  const columns = [
-    {
-      key: 'empresa',
-      header: 'Empresa',
-      render: (empresa) => (
-        <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-marca-50 text-sm font-bold text-marca-600">
-            {empresa.nombre?.[0]?.toUpperCase() ?? 'E'}
-          </span>
-          <div className="min-w-0">
-            <Link
-              href={`/admin/empresas/${empresa.id}`}
-              className="block truncate font-medium text-slate-800 hover:text-marca-600"
-            >
-              {empresa.nombre}
-            </Link>
-            <p className="text-xs text-slate-500">RUC {empresa.ruc}</p>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'contacto',
-      header: 'Contacto',
-      render: (empresa) => (
-        <div className="text-sm">
-          <p className="text-slate-600">{empresa.email || 'Sin correo'}</p>
-          <p className="text-xs text-slate-400">{empresa.telefono || 'Sin teléfono'}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'users_count',
-      header: 'Usuarios',
-      render: (empresa) => (
-        <span className="inline-flex items-center gap-1.5 text-sm text-slate-600">
-          <Users size={15} className="text-slate-400" />
-          {empresa.users_count}
-        </span>
-      ),
-    },
-    {
-      key: 'sucursales_count',
-      header: 'Locales',
-      render: (empresa) => (
-        <span className="inline-flex items-center gap-1.5 text-sm text-slate-600">
-          <Building2 size={15} className="text-slate-400" />
-          {empresa.sucursales_count}
-        </span>
-      ),
-    },
-    {
-      key: 'estado',
-      header: 'Estado',
-      render: (empresa) => <StatusBadge active={empresa.estado} />,
-    },
-    {
-      key: 'acciones',
-      header: '',
-      headerClassName: 'text-right',
-      className: 'text-right',
-      render: (empresa) => (
-        <div className="flex items-center justify-end gap-1">
-          <Link
-            href={`/admin/empresas/${empresa.id}`}
-            title="Ver detalle"
-            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
-          >
-            <Eye size={16} />
-          </Link>
-          <button
-            type="button"
-            onClick={() => openEdit(empresa)}
-            title="Editar empresa"
-            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-marca-600"
-          >
-            <Pencil size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={() => enterEmpresa(empresa)}
-            title="Entrar al POS con esta empresa"
-            disabled={!empresa.estado}
-            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <LogIn size={16} />
-          </button>
-        </div>
-      ),
-    },
+  const acciones = (e) => (
+    <>
+      <BotonIcono icono={LogIn} etiqueta={e.estado ? `Entrar a ${e.nombre}` : 'Actívala para poder entrar'} disabled={!e.estado} onClick={() => router.post(`/empresa-activa/${e.id}`, { destino: 'dashboard' })} />
+      <BotonIcono icono={Pencil} etiqueta={`Editar ${e.nombre}`} onClick={() => setVentana(e)} />
+    </>
+  );
+  const columnas = [
+    { name: 'Empresa', grow: 3, cell: (e) => <Identidad nombre={e.nombre} detalle={detalle(e)} href={`/admin/empresas/${e.id}`} /> },
+    { name: 'Contacto', grow: 2, hide: 'lg', cell: (e) => (e.email || e.telefono ? <div className="min-w-0"><p className="truncate">{e.email || e.telefono}</p>{e.email && e.telefono && <p className="text-sm text-slate-600">{e.telefono}</p>}</div> : <span className="text-slate-500">Sin datos</span>) },
+    { name: 'Tamaño', width: '150px', cell: (e) => <div className="tabular-nums leading-snug"><p>{plural(e.users_count, 'usuario', 'usuarios')}</p><p className="text-sm text-slate-600">{plural(e.sucursales_count, 'local', 'locales')}</p></div> },
+    { name: 'Desde', width: '130px', hide: 'lg', selector: (e) => e.created_at },
+    { name: 'Estado', width: '120px', cell: (e) => <Estado activo={e.estado} si="Activa" no="Inactiva" /> },
+    { name: '', width: '120px', cell: (e) => <Acciones>{acciones(e)}</Acciones> },
   ];
 
   return (
-    <AdminLayout title="Empresas">
-      <div className="space-y-5">
-        <PageHeader
-          title="Empresas"
-          description="Administra las empresas (tenants), sus datos y el acceso de sus usuarios."
-          actions={
-            <Button icon={Plus} onClick={openCreate}>
-              Nueva empresa
-            </Button>
-          }
-        />
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Buscar por RUC, razón social o nombre..."
-            className="w-full sm:max-w-md"
-          />
-
-          <div className="flex items-center gap-2">
-            <Select
-              value={estado}
-              onChange={(event) => setEstado(event.target.value)}
-              className="w-40"
-            >
-              <option value="todas">Todas</option>
-              <option value="activas">Activas</option>
-              <option value="inactivas">Inactivas</option>
-            </Select>
-          </div>
-        </div>
-
-        <DataTable
-          columns={columns}
-          rows={empresas.data}
-          emptyIcon={Building2}
-          emptyTitle="No hay empresas"
-          emptyDescription="Crea la primera empresa para empezar a asignar usuarios y locales."
-        />
-
-        <Pagination paginator={empresas} />
-      </div>
-
-      <EmpresaFormModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        empresa={editing}
-      />
-    </AdminLayout>
+    <PaginaAdmin titulo="Empresas" descripcion="Abre una para ver sus usuarios, sus locales y sus datos." acciones={<Boton variante="primario" icono={Plus} onClick={() => setVentana({})}>Nueva empresa</Boton>}>
+      <Lista columnas={columnas} filas={empresas.data} pagina={empresas} cargando={cargando} onFila={abrir}
+        resumen={plural(empresas.total, 'empresa', 'empresas')} buscando={Boolean(filters.search) || (filters.estado ?? 'todas') !== 'todas'}
+        vacio={<Vacio icono={Building2} titulo="Aún no hay empresas" detalle="Crea la primera y luego agrégale usuarios y locales."><Boton variante="primario" icono={Plus} onClick={() => setVentana({})}>Nueva empresa</Boton></Vacio>}
+        filtros={<><Buscador valor={filtros.search} onCambio={cambiar('search')} placeholder="Buscar por RUC o nombre" /><Selector aria-label="Estado" valor={filtros.estado} onCambio={cambiar('estado')} opciones={[{ valor: 'todas', nombre: 'Estado: todas' }, { valor: 'activas', nombre: 'Solo activas' }, { valor: 'inactivas', nombre: 'Solo inactivas' }]} className="w-full sm:w-auto" /></>}
+        tarjeta={(e) => (
+          <TarjetaFila identidad={<Identidad nombre={e.nombre} detalle={detalle(e)} href={`/admin/empresas/${e.id}`} />} estado={<Estado activo={e.estado} si="Activa" no="Inactiva" />} acciones={acciones(e)}>
+            {plural(e.users_count, 'usuario', 'usuarios')}, {plural(e.sucursales_count, 'local', 'locales')}
+          </TarjetaFila>
+        )} />
+      <EmpresaFormModal open={ventana !== null} onClose={() => setVentana(null)} empresa={ventana?.id ? ventana : null} />
+    </PaginaAdmin>
   );
 }

@@ -1,6 +1,9 @@
 // Foto del artículo: miniatura para listas, campo del formulario y subida al servidor.
 import React, { useRef, useState } from 'react';
-import { ImagePlus, Package, Trash2 } from 'lucide-react';
+import { ImagePlus, Trash2 } from 'lucide-react';
+import { Boton, Ilustracion, TextoError, ilustracionDe } from '@/Components/kit';
+import { foco } from '@/Components/kit/base';
+import { cn } from '@/lib/utils';
 
 const LADO_MAXIMO = 800;
 
@@ -49,61 +52,57 @@ export const enviarFoto = async (codarticulo, blob) => {
     if (r.ok) return { ok: true, data: data.data };
     if (r.status === 413) return { ok: false, message: 'La foto es demasiado pesada.' };
     if (r.status === 419 || r.status === 401) return { ok: false, message: 'Tu sesión venció. Recarga la página.' };
-    return { ok: false, message: data.errors?.foto?.[0] || `Error ${r.status} del servidor.` };
+    return { ok: false, message: data.errors?.foto?.[0] || `No se pudo guardar la foto (error ${r.status}).` };
   } catch {
     return { ok: false, message: 'No se pudo conectar con el servidor.' };
   }
 };
 
-export const Miniatura = ({ src, className = 'h-10 w-10' }) => {
+/** Foto del artículo o, si no hay, la ilustración que mejor describe su nombre (o su familia). */
+export const Miniatura = ({ src, nombre = '', familia = '', className = 'h-11 w-11' }) => {
   const [rota, setRota] = useState(null);
   return (
-    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 ${className}`}>
+    <span className={cn('grid shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100', className)}>
       {src && rota !== src ? (
         <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setRota(src)} />
       ) : (
-        <Package className="h-1/2 w-1/2 text-slate-300" aria-hidden="true" />
+        <Ilustracion tipo={ilustracionDe(nombre, familia)} className="h-[72%] w-[72%]" />
       )}
     </span>
   );
 };
 
+/**
+ * Celda principal de toda lista de artículos: foto, nombre y lo secundario debajo.
+ * Con `onAbrir` el nombre es un botón. `children` va debajo del detalle (p. ej. lo que en el celular no cabe en otra columna).
+ */
+export const CeldaArticulo = ({ nombre, familia, src, detalle, onAbrir, children, className }) => (
+  <div className={cn('flex min-w-0 items-center gap-3 py-0.5', className)}>
+    <Miniatura src={src} nombre={nombre} familia={familia} />
+    <div className="min-w-0">
+      <p className="line-clamp-3 break-words font-semibold leading-snug text-slate-950 sm:line-clamp-2">{onAbrir ? <button type="button" onClick={onAbrir} className={cn('rounded text-left font-semibold', foco)}>{nombre}</button> : nombre}</p>
+      {detalle && <p className="mt-0.5 text-sm text-slate-600">{detalle}</p>}
+      {children}
+    </div>
+  </div>
+);
+
 /** @param src foto a mostrar (la nueva o la guardada); null = sin foto */
-const CampoFoto = ({ src, onElegir, onQuitar, procesando, deshabilitado, error }) => {
+const CampoFoto = ({ src, nombre, familia, onElegir, onQuitar, procesando, deshabilitado, error }) => {
   const entrada = useRef(null);
-  const boton =
-    'inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-marca-500/40 disabled:opacity-60';
   return (
-    <div className="mb-4 flex items-center gap-4">
-      <Miniatura src={src} className="h-20 w-20" />
-      <div className="min-w-0">
-        <span className="text-sm font-medium text-slate-700">Foto</span>
-        <div className="mt-1 flex flex-wrap gap-2">
-          <button
-            type="button"
-            className={`${boton} text-slate-700 hover:bg-slate-50`}
-            disabled={procesando || deshabilitado}
-            onClick={() => entrada.current?.click()}
-          >
-            <ImagePlus className="h-4 w-4" />
-            {procesando ? 'Preparando…' : src ? 'Cambiar foto' : 'Elegir foto'}
-          </button>
-          {src && (
-            <button
-              type="button"
-              className={`${boton} text-red-600 hover:bg-red-50`}
-              disabled={procesando || deshabilitado}
-              onClick={onQuitar}
-            >
-              <Trash2 className="h-4 w-4" /> Quitar
-            </button>
-          )}
+    <div className="flex items-start gap-4 sm:flex-col sm:gap-3">
+      <Miniatura src={src} nombre={nombre} familia={familia} className="h-24 w-24 rounded-tarjeta sm:h-auto sm:w-full sm:aspect-square" />
+      <div className="min-w-0 flex-1 sm:w-full">
+        <div className="flex flex-wrap gap-2 sm:flex-col">
+          <Boton tamano="sm" icono={ImagePlus} disabled={deshabilitado} cargando={procesando} onClick={() => entrada.current?.click()}>
+            {procesando ? 'Preparando' : src ? 'Cambiar foto' : 'Agregar foto'}
+          </Boton>
+          {src && <Boton tamano="sm" variante="suave" icono={Trash2} disabled={procesando || deshabilitado} onClick={onQuitar} className="hover:bg-red-50 hover:text-red-700">Quitar foto</Boton>}
         </div>
-        {error ? (
-          <p className="mt-1 text-sm text-red-600" role="alert">{error}</p>
-        ) : (
-          <p className="mt-1 text-xs text-slate-500">Opcional. Ayuda a reconocer el artículo al vender.</p>
-        )}
+        {error
+          ? <TextoError>{error}</TextoError>
+          : <p className="mt-2 text-sm text-slate-600">{src ? 'Así se verá al vender.' : 'Opcional. Sin foto se usa un dibujo.'}</p>}
         <input
           ref={entrada}
           type="file"

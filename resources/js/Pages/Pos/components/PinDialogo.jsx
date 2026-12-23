@@ -56,7 +56,7 @@ const PinDialogo = ({ motivos, error, intento, enviando, onPin, onCerrar }) => {
           className="flex h-16 w-full items-center justify-center gap-3 rounded-xl border-2 border-slate-300 focus:border-marca-600 focus:outline-none"
         >
           {pin
-            ? Array.from(pin, (_, i) => <span key={i} className="h-3.5 w-3.5 rounded-full bg-slate-950" />)
+            ? Array.from(pin, (_, i) => <span key={i} className="h-3.5 w-3.5 rounded-full bg-tinta-950" />)
             : <span className="text-base text-slate-500">PIN del administrador</span>}
         </div>
         <p role="alert" className={cn('text-[15px] font-medium text-red-700', !error && 'hidden')}>{error}</p>

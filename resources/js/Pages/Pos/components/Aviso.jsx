@@ -20,7 +20,7 @@ const Aviso = ({ aviso, onCerrar }) => {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.15, ease: 'easeOut' }}
-            className={cn('pointer-events-auto flex max-w-xl items-center gap-2 rounded-xl py-1 pl-4 pr-1 text-base font-medium text-white shadow-xl', aviso.error ? 'bg-red-700' : 'bg-slate-950')}
+            className={cn('pointer-events-auto flex max-w-xl items-center gap-2 rounded-xl py-1 pl-4 pr-1 text-base font-medium text-white shadow-xl', aviso.error ? 'bg-red-700' : 'bg-tinta-950')}
           >
             {aviso.error && <CircleAlert className="h-5 w-5 shrink-0" />}
             <span className="py-2">{aviso.texto}</span>

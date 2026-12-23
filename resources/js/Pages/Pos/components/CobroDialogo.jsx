@@ -113,7 +113,7 @@ const CobroDialogo = ({ total, ahorro, comprobante, formas, cliente, hoy, borrad
               <span className="block text-lg font-semibold text-slate-700">Total</span>
               {ahorro > 0 && <span className="block text-base font-medium tabular-nums text-green-700">Ahorra {formatoSoles(ahorro)}</span>}
             </p>
-            <p className="text-right text-5xl font-extrabold tabular-nums tracking-tight text-slate-950 max-sm:text-4xl">
+            <p className="text-right font-precio text-6xl font-extrabold tabular-nums tracking-tight text-slate-950 max-sm:text-5xl">
               {total !== totalInicial.current && <s className="mr-3 whitespace-nowrap text-2xl font-semibold text-slate-500">{formatoSoles(totalInicial.current)}</s>}
               <span className="whitespace-nowrap">{formatoSoles(total)}</span>
             </p>
@@ -222,7 +222,7 @@ const CobroDialogo = ({ total, ahorro, comprobante, formas, cliente, hoy, borrad
               resumen.falta > 0 || resumen.error || absurdo || venceMal ? 'bg-red-50 text-red-800' : faltaQuienDebe ? 'bg-amber-50 text-amber-950' : credito > 0 ? 'bg-slate-100 text-slate-950' : resumen.vuelto > 0 ? 'bg-green-50 text-green-800' : 'bg-slate-100 text-slate-700')}
           >
             {resumen.falta > 0 ? (
-              <><span className="text-lg font-semibold">Falta</span><span className="text-4xl font-extrabold tabular-nums">{formatoSoles(resumen.falta)}</span></>
+              <><span className="text-lg font-semibold">Falta</span><span className="font-precio text-5xl font-extrabold tabular-nums">{formatoSoles(resumen.falta)}</span></>
             ) : resumen.error ? <span className="text-base font-medium">{resumen.error}</span>
               : absurdo ? <span className="text-base font-medium">El vuelto sería {formatoSoles(resumen.vuelto)}. Revisa el monto recibido.</span>
               : venceMal ? <span className="text-base font-medium">Elige hasta qué día puede pagar.</span>
@@ -233,10 +233,10 @@ const CobroDialogo = ({ total, ahorro, comprobante, formas, cliente, hoy, borrad
                     {hoyPaga > 0 ? `Hoy paga ${formatoSoles(hoyPaga)} y el resto` : 'Paga todo'} hasta el {formatoFecha(vence)}
                     {resumen.vuelto > 0 && `. Vuelto ${formatoSoles(resumen.vuelto)}`}
                   </span>
-                  <span className="whitespace-nowrap text-3xl font-extrabold tabular-nums tracking-tight sm:text-4xl">{formatoSoles(credito)}</span>
+                  <span className="whitespace-nowrap font-precio text-4xl font-extrabold tabular-nums tracking-tight sm:text-4xl">{formatoSoles(credito)}</span>
                 </>
               )
-                : <><span className="text-lg font-semibold">Vuelto</span><span className={cn('font-extrabold tabular-nums tracking-tight', resumen.vuelto > 0 ? 'text-5xl' : 'text-3xl')}>{formatoSoles(resumen.vuelto)}</span></>}
+                : <><span className="text-lg font-semibold">Vuelto</span><span className={cn('font-precio font-extrabold tabular-nums tracking-tight', resumen.vuelto > 0 ? 'text-5xl' : 'text-3xl')}>{formatoSoles(resumen.vuelto)}</span></>}
           </p>
 
           <>
@@ -247,7 +247,7 @@ const CobroDialogo = ({ total, ahorro, comprobante, formas, cliente, hoy, borrad
                 </p>
               )}
               {error && <p role="alert" className="text-base font-medium text-red-700">{error}</p>}
-              <Boton type="submit" disabled={!puede} className="h-16 w-full text-xl font-bold">
+              <Boton type="submit" disabled={!puede} className="h-16 w-full bg-acento-500 text-xl font-bold text-tinta-950 hover:bg-acento-400">
                 {enviando ? <><LoaderCircle className="h-6 w-6 motion-safe:animate-spin" /> Registrando…</> : <>{faltaQuienDebe ? 'Elegir cliente' : incierta ? 'Reintentar' : credito > 0 ? 'Confirmar venta al crédito' : 'Confirmar venta'}
                   <kbd className="hidden rounded-md border border-current px-1.5 py-0.5 font-sans text-sm font-medium lg:inline">Enter</kbd></>}
               </Boton>

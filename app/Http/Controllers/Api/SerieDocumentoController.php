@@ -31,6 +31,7 @@ class SerieDocumentoController extends Controller
     // POST /api/ventas/series { cod_documento, serie }
     public function store(Request $request): JsonResponse
     {
+        abort_unless($request->user()->administraEmpresaActiva(), 403, 'Solo quien administra crea series.');
         $ruc = $request->user()->ruc;
         $request->merge(['serie' => TipoComprobante::normalizarSerie($request->serie)]);
 

@@ -51,6 +51,22 @@ mientras que el POS de escritorio sigue sobre la base **MySQL** remota (ver secc
 - **Tests**: `tests/Feature/Admin/MultitenancyTest.php` cubre panel, membresías múltiples, cambio
   de empresa y aislamiento por tenant.
 
+## Caja y punto de venta (dic 2026)
+
+- **POS** en `/pos` (`resources/js/Pages/Pos`), a pantalla completa. Reemplaza al modal "Crear venta".
+- **`cajas`** (`App\Models\Caja`): almacén, lista, series y reglas por caja física. NULL = automático.
+  `vender_sin_stock` permite stock negativo (negocios que no controlan inventario).
+- **Turnos**: uno abierto por caja y uno por cajero (índices únicos parciales). Apertura y conteo son
+  obligatorios; el 0 se dice explícitamente. `caja_movimientos` (ingresos/retiros) entra al arqueo.
+- **Cierre a ciegas**: `caja_turnos.cierre_ciego` se fija al abrir. Quien no administra nunca recibe lo
+  esperado ni la diferencia desde los endpoints de caja (en `/ventas` sí ve los montos de cada venta).
+- **`RUCEMPRESA`** existe en `ventasdetalle` y `ventaformapago`: al unir con `ventas`, filtrar también por él
+  (dos empresas pueden tener la misma serie y número). NULL = fila antigua sin atribuir.
+- **`ventas_claves`**: clave por cobro; reintentar `POST /api/ventas` con la misma `clave` no duplica.
+- **Catálogo** (`App\Services\CatalogoVenta`): precio de la lista o, si falta, el último vendido.
+- **Colores**: token `marca` (azul) en `tailwind.config.js`; grises `slate`. No usar `orange-*`.
+  Es para comercio en general, no para restaurantes.
+
 ## Base de datos (¡leer antes de tocar nada de datos!)
 
 - Motor en dev local: **PostgreSQL 17** (Homebrew, `127.0.0.1:5432`), base `posm`, user `jesus`,
@@ -107,8 +123,8 @@ mientras que el POS de escritorio sigue sobre la base **MySQL** remota (ver secc
    `articulos.codunidad` = unidad de medida (FK lógica a `unidadmedida`, por defecto 1 = NIU).
    Tests: `tests/Concerns/CreaEsquemaNegocio.php` recrea en SQLite las tablas de negocio.
 4. **La tabla `ventas` tiene PK COMPUESTA**: `(COD_DOCUMENTO, SERI_VENTA, NUME_VENTA, RUCEMPRESA)`.
-   No tiene columna `id`. `ventasdetalle` y `ventaformapago` NO tienen `ruc`; se vinculan a `ventas`
-   por `(COD_DOCUMENTO, SERI_VENTA, NUME_VENTA)`. Los modelos `Venta`/`VentasDetalle` NO deben usarse
+   No tiene columna `id`. `ventasdetalle` y `ventaformapago` se vinculan a `ventas`
+   por `(COD_DOCUMENTO, SERI_VENTA, NUME_VENTA)` **y** `RUCEMPRESA` (dic 2026). Los modelos `Venta`/`VentasDetalle` NO deben usarse
    con `find()`/`save()` por PK simple — solo con `where()`. Los detalles se leen vía la función
    `ObtenerDetallesVenta`.
 5. **`FEMI_VENTA` es texto** y el dashboard lo parsea con el helper `femi_to_date("FEMI_VENTA")`

@@ -4,15 +4,18 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Almacen;
+use App\Models\Caja;
 use App\Models\CajaTurno;
 use App\Models\Cliente;
 use App\Models\SerieDocumento;
 use App\Models\WarehouseDocument;
 use App\Models\WarehouseDocumentDetail;
+use App\Services\CatalogoVenta;
 use App\Support\DocumentoIdentidad;
 use App\Support\PagosVenta;
 use App\Support\TipoComprobante;
 use App\Support\TotalesVenta;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -36,23 +39,35 @@ class VentasController extends Controller
     }
 
     /**
-     * GET /api/ventas/configuracion — todo lo que necesita el formulario "Crear venta".
-     * La fecha la fija el servidor (no es editable).
+     * GET /api/ventas/configuracion — todo lo que necesita el punto de venta.
+     * Serie, almacén y lista de precios salen de la caja del turno; la cajera no los elige.
      */
     public function configuracion(Request $request): JsonResponse
     {
-        $ruc = $request->user()->ruc;
+        $user = $request->user();
+        $ruc = $user->ruc;
+        $turno = CajaTurno::abiertoDe($user->id, $ruc);
+        // Un turno anterior a las cajas configurables usa los datos automáticos.
+        $caja = $turno ? ($turno->caja ?? new Caja(['ruc' => $ruc, 'nombre' => 'Caja', 'comprobante_defecto' => TipoComprobante::BOLETA])) : null;
+        $almacen = $caja?->almacen();
+        $lista = $caja?->listaPrecios();
 
         return response()->json([
             'fecha' => now()->format('Y-m-d'),
-            'tipos' => TipoComprobante::catalogo(),
-            'almacenes' => $this->almacenesDeEmpresa($ruc)->values(),
-            'listas_precios' => DB::table('lista_precios')->where('ruc', $ruc)->where('estado', 1)
-                ->orderBy('id')->get(['id', 'nombre']),
             'boleta_monto_identificacion' => TipoComprobante::BOLETA_MONTO_IDENTIFICACION,
-            'turno' => ($turno = CajaTurno::abiertoDe($request->user()->id, $ruc))
+            'administra' => $user->administraEmpresaActiva(),
+            'turno' => $turno
                 ? ['id' => $turno->id, 'abierto_en' => $turno->abierto_en->toIso8601String(), 'monto_apertura' => $turno->monto_apertura]
                 : null,
+            'cajas' => $turno ? [] : CajaController::cajasParaAbrir($ruc),
+            'caja' => $caja ? [
+                'nombre' => $caja->nombre,
+                'almacen' => $almacen ? ['id' => $almacen->id, 'nombre' => $almacen->nombre, 'sucursal' => $almacen->sucursal] : null,
+                'lista_precios' => $lista ? ['id' => $lista->id, 'nombre' => $lista->nombre] : null,
+                'comprobante_defecto' => $caja->comprobante_defecto,
+                'vender_sin_stock' => (bool) $caja->vender_sin_stock,
+            ] : null,
+            'tipos' => array_map(fn ($t) => [...$t, 'serie' => $caja?->serie($t['codigo'])], TipoComprobante::catalogo()),
             'formas_pago' => collect($this->formasPago())
                 ->map(fn ($f, $id) => ['id' => $id, 'descripcion' => $f['descripcion'], 'efectivo' => $f['efectivo']])
                 ->values(),
@@ -78,41 +93,7 @@ class VentasController extends Controller
             && $this->almacenesDeEmpresa($ruc)->contains('id', (int) $request->almacen_id)
             ? (int) $request->almacen_id : null;
 
-        $articulos = DB::table('articulos as a')
-            ->leftJoin('unidadmedida as u', 'u.codunidad', '=', 'a.codunidad')
-            ->where('a.ruc', $ruc)
-            ->where('a.estado', 1)
-            ->orderBy('a.nombrearticulo')
-            ->get(['a.codarticulo', 'a.codigo', 'a.nombrearticulo', 'a.codbarra', 'a.codunidad', 'u.unidad', 'u.siglasunat']);
-
-        // Precio: el de la unidad del artículo en la lista; si no hay, el marcado por defecto.
-        $precios = $listaId
-            ? DB::table('preciosunidadm')->where('lista_precios_id', $listaId)
-                ->orderByDesc('pordefecto')->get(['codarticulo', 'codunidad', 'preciopublico'])
-                ->groupBy('codarticulo')
-            : collect();
-
-        $stock = $almacenId
-            ? DB::table('inventario')->where('ruc', $ruc)->where('almacen_id', $almacenId)
-                ->pluck('stock', 'cod_articulo')
-            : collect();
-
-        return response()->json($articulos->map(function ($a) use ($precios, $stock, $almacenId) {
-            $filas = $precios->get($a->codarticulo, collect());
-            $fila = $filas->firstWhere('codunidad', $a->codunidad) ?? $filas->first();
-
-            return [
-                'codarticulo' => $a->codarticulo,
-                'codigo' => $a->codigo ?: (string) $a->codarticulo,
-                'nombre' => $a->nombrearticulo,
-                'codbarra' => $a->codbarra,
-                'codunidad' => $a->codunidad,
-                'unidad' => $a->siglasunat ?: 'NIU',
-                'unidad_nombre' => $a->unidad ?: 'unidad',
-                'precio' => $fila ? round((float) $fila->preciopublico, 2) : null,
-                'stock' => $almacenId ? (float) ($stock[$a->codarticulo] ?? 0) : null,
-            ];
-        })->values());
+        return response()->json(CatalogoVenta::articulos($ruc, $listaId, $almacenId));
     }
 
     /**
@@ -128,6 +109,12 @@ class VentasController extends Controller
             return response()->json(['message' => 'No hay una empresa activa para registrar la venta.'], 422);
         }
 
+        // Reintento de un cobro cuya respuesta se perdió: se devuelve la venta ya registrada.
+        $request->validate(['clave' => 'nullable|string|max:40']);
+        if ($repetida = $this->ventaDeClave($ruc, $request->clave, $request)) {
+            return $repetida;
+        }
+
         // Toda venta pertenece al turno de caja abierto del cajero (arqueo y cierre).
         $turno = CajaTurno::abiertoDe($user->id, $ruc);
         if (! $turno) {
@@ -141,145 +128,171 @@ class VentasController extends Controller
 
         $cod = $datos['cod_documento'];
         $serie = $datos['seri_venta'];
+        $this->validarContraCaja($turno, $cod, $serie, $datos['almacen_id']);
+        $sinStock = (bool) $turno->caja?->vender_sin_stock;
         $totales = TotalesVenta::calcular($datos['detalles']);
         $cliente = $this->resolverCliente($datos, $cod, $totales['total']);
         $cobro = PagosVenta::distribuir($datos['pagos'] ?? [], $totales['total'], $this->formasPago());
 
-        $resultado = DB::transaction(function () use ($datos, $ruc, $user, $cod, $serie, $totales, $cliente, $articulos, $cobro, $turno) {
-            // Bloquear la serie serializa las ventas concurrentes de la misma serie:
-            // dos cajeros no pueden obtener el mismo correlativo.
-            SerieDocumento::activas($ruc, $cod)->where('serie', $serie)->lockForUpdate()->firstOrFail();
-            $numero = (string) SerieDocumento::siguienteCorrelativo($ruc, $cod, $serie);
+        $clave = $request->clave;
+        try {
+            $resultado = DB::transaction(function () use ($clave, $datos, $ruc, $user, $cod, $serie, $totales, $cliente, $articulos, $cobro, $turno, $sinStock) {
+                // El cierre de caja bloquea esta misma fila: la venta entra completa o el turno ya cerró.
+                if (! CajaTurno::whereKey($turno->id)->where('estado', CajaTurno::ABIERTO)->lockForUpdate()->exists()) {
+                    throw ValidationException::withMessages(['turno' => 'El turno se acaba de cerrar. Abre uno nuevo para vender.']);
+                }
 
-            $this->validarStock($ruc, $datos['almacen_id'], $datos['detalles'], $articulos);
+                // Bloquear la serie serializa las ventas concurrentes de la misma serie:
+                // dos cajeros no pueden obtener el mismo correlativo.
+                SerieDocumento::activas($ruc, $cod)->where('serie', $serie)->lockForUpdate()->firstOrFail();
+                $numero = (string) SerieDocumento::siguienteCorrelativo($ruc, $cod, $serie);
 
-            $idCliente = null;
-            if ($cliente['numero_documento'] !== '') {
-                $idCliente = Cliente::updateOrCreate(
-                    ['ruc_empresa' => $ruc, 'numero_documento' => $cliente['numero_documento']],
-                    [
-                        'tipo_documento' => $cliente['tipo_documento'],
-                        'razon_social' => $cliente['razon_social'],
-                        'direccion' => $cliente['direccion'],
-                        'fuente' => $cliente['fuente'],
-                    ]
-                )->id;
-            }
+                $this->validarStock($ruc, $datos['almacen_id'], $datos['detalles'], $articulos, $sinStock);
 
-            $ahora = now();
-            $local = $this->sucursalDeAlmacen($ruc, $datos['almacen_id']);
-            DB::table('ventas')->insert([
-                'COD_DOCUMENTO' => $cod,
-                'SERI_VENTA' => $serie,
-                'NUME_VENTA' => $numero,
-                'RUCEMPRESA' => $ruc,
-                'ID_CLIENTE' => $idCliente,
-                'FEMI_VENTA' => $ahora->format('Y-m-d'),
-                'HORAEMISION' => $ahora->format('H:i:s'),
-                'TNETO_VENTA' => $totales['neto'],
-                'TDES_VENTA' => 0,
-                'IMPU_VENTA' => $totales['igv'],
-                'TOTAL_VENTA' => $totales['total'],
-                'TCAMB_VENTA' => 1,
-                'VUEL_VENTA' => $cobro['vuelto'],
-                'cierre_caja' => (string) $turno->id,
-                'ESTA_VENTA' => 1,
-                'fec_crea' => $ahora,
-                'CREA_USUARIO' => $user->name,
-                'TIPODOCUMENTOCLI' => $cliente['tipo_documento'],
-                'NUMERODOCUMENTOCLI' => $cliente['numero_documento'],
-                'RAZONSOCIALCLI' => $cliente['razon_social'],
-                'DIRECCIONCLI' => $cliente['direccion'],
-                'NUMEROITEMS' => (string) count($totales['lineas']),
-                'CODALMACEN' => (string) $datos['almacen_id'],
-                // Establecimiento emisor (facturación electrónica)
-                'CODIGOSUCURSAL' => $local?->cod_establecimiento,
-                'NOMBRESUCURSAL' => $local?->nombre,
-                'DIRECCIONSUCURSAL' => $local?->direccion,
-                'DEPARTAMENTOSUCURSAL' => $local?->departamento,
-                'PROVINCIASUCURSAL' => $local?->provincia,
-                'DISTRITOSUCURSAL' => $local?->distrito,
-                'UBIGEOSUCURSAL' => $local?->ubigeo,
-            ]);
+                $idCliente = null;
+                if ($cliente['numero_documento'] !== '') {
+                    $idCliente = Cliente::updateOrCreate(
+                        ['ruc_empresa' => $ruc, 'numero_documento' => $cliente['numero_documento']],
+                        [
+                            'tipo_documento' => $cliente['tipo_documento'],
+                            'razon_social' => $cliente['razon_social'],
+                            'direccion' => $cliente['direccion'],
+                            'fuente' => $cliente['fuente'],
+                        ]
+                    )->id;
+                }
 
-            foreach ($totales['lineas'] as $i => $linea) {
-                $art = $articulos[$datos['detalles'][$i]['cod_articulo']];
-                DB::table('ventasdetalle')->insert([
+                $ahora = now();
+                $local = $this->sucursalDeAlmacen($ruc, $datos['almacen_id']);
+                DB::table('ventas')->insert([
                     'COD_DOCUMENTO' => $cod,
                     'SERI_VENTA' => $serie,
                     'NUME_VENTA' => $numero,
-                    'ID_VENTASD' => $linea['item'],
-                    'COD_ARTICULO' => (string) $art->codarticulo,
-                    'CODIGOARTINTERNO' => $art->codigo,
-                    'COD_UNIDADM' => (string) ($art->codunidad ?? 1),
-                    'UNIDADMEDIDA' => $art->siglasunat ?? 'NIU',
-                    'CANT_VENTASD' => $linea['cantidad'],
-                    'PUNI_VENTASD' => $linea['precio_unitario'],
-                    'IMPU_VENTASD' => $linea['igv'],
-                    'TNETO_VENTASD' => $linea['neto_unitario'],
-                    'TDESC_VENTASD' => 0,
-                    'TIMP_VENTASD' => $linea['total'],
-                    'ESTA_VENTASD' => '1',
-                    'TIP_IGV' => 1,
-                    'TASA_IMP' => TotalesVenta::TASA_IGV,
-                    'FEC_CREA' => $ahora,
+                    'RUCEMPRESA' => $ruc,
+                    'ID_CLIENTE' => $idCliente,
+                    'FEMI_VENTA' => $ahora->format('Y-m-d'),
+                    'HORAEMISION' => $ahora->format('H:i:s'),
+                    'TNETO_VENTA' => $totales['neto'],
+                    'TDES_VENTA' => 0,
+                    'IMPU_VENTA' => $totales['igv'],
+                    'TOTAL_VENTA' => $totales['total'],
+                    'TCAMB_VENTA' => 1,
+                    'VUEL_VENTA' => $cobro['vuelto'],
+                    'cierre_caja' => (string) $turno->id,
+                    'ESTA_VENTA' => 1,
+                    'fec_crea' => $ahora,
                     'CREA_USUARIO' => $user->name,
-                ]);
-            }
-
-            // Formas de pago: monto aplicado (efectivo menos vuelto); suman el total de la venta.
-            foreach ($cobro['pagos'] as $pago) {
-                DB::table('ventaformapago')->insert([
-                    'NUME_VENTAS' => $numero,
-                    'COD_DOCUMENTO' => $cod,
-                    'SERI_VENTA' => $serie,
-                    'ID_FPAGO' => (string) $pago['forma_pago_id'],
-                    'TMONT_FORMAP' => $pago['aplicado'],
-                    'NUM_FORMAP' => $pago['referencia'],
-                    'TCAMB_FORMAP' => 1,
-                    'ESTA_FORMAP' => 1,
-                    'FEC_CREA' => $ahora->format('Y-m-d H:i:s'),
-                    'CREA_USUARIO' => $user->name,
-                    'CODSUCURSAL' => $local?->cod_establecimiento,
-                ]);
-            }
-
-            // Documento de almacén (salida). venta_id queda NULL: `ventas` no tiene PK simple.
-            $doc = new WarehouseDocument();
-            $doc->ruc = $ruc;
-            $doc->almacen_id = $datos['almacen_id'];
-            $doc->facturacion_id = null;
-            $doc->venta_id = null;
-            $doc->user_id = $user->id;
-            $doc->operacion_id = 2; // Venta
-            $doc->tipo_movimiento = 'SALIDA';
-            $doc->fecha = $ahora;
-            $doc->estado = 1;
-            $doc->created_at = $ahora;
-            $doc->updated_at = $ahora;
-            $doc->save();
-
-            foreach ($datos['detalles'] as $det) {
-                WarehouseDocumentDetail::create([
-                    'warehouse_document_id' => $doc->id,
-                    'cod_articulo' => $det['cod_articulo'],
-                    'cantidad' => $det['cantidad'],
-                    'precio_unitario' => $det['precio_unitario'],
-                    'costo' => 0,
-                    'estado' => 1,
-                    'created_at' => $ahora,
-                    'updated_at' => $ahora,
+                    'TIPODOCUMENTOCLI' => $cliente['tipo_documento'],
+                    'NUMERODOCUMENTOCLI' => $cliente['numero_documento'],
+                    'RAZONSOCIALCLI' => $cliente['razon_social'],
+                    'DIRECCIONCLI' => $cliente['direccion'],
+                    'NUMEROITEMS' => (string) count($totales['lineas']),
+                    'CODALMACEN' => (string) $datos['almacen_id'],
+                    // Establecimiento emisor (facturación electrónica)
+                    'CODIGOSUCURSAL' => $local?->cod_establecimiento,
+                    'NOMBRESUCURSAL' => $local?->nombre,
+                    'DIRECCIONSUCURSAL' => $local?->direccion,
+                    'DEPARTAMENTOSUCURSAL' => $local?->departamento,
+                    'PROVINCIASUCURSAL' => $local?->provincia,
+                    'DISTRITOSUCURSAL' => $local?->distrito,
+                    'UBIGEOSUCURSAL' => $local?->ubigeo,
                 ]);
 
-                DB::table('inventario')
-                    ->where('ruc', $ruc)
-                    ->where('almacen_id', $datos['almacen_id'])
-                    ->where('cod_articulo', $det['cod_articulo'])
-                    ->update(['stock' => DB::raw('stock - '.((float) $det['cantidad'])), 'updated_at' => $ahora]);
-            }
+                foreach ($totales['lineas'] as $i => $linea) {
+                    $art = $articulos[$datos['detalles'][$i]['cod_articulo']];
+                    DB::table('ventasdetalle')->insert([
+                        'RUCEMPRESA' => $ruc,
+                        'COD_DOCUMENTO' => $cod,
+                        'SERI_VENTA' => $serie,
+                        'NUME_VENTA' => $numero,
+                        'ID_VENTASD' => $linea['item'],
+                        'COD_ARTICULO' => (string) $art->codarticulo,
+                        'CODIGOARTINTERNO' => $art->codigo,
+                        'COD_UNIDADM' => (string) ($art->codunidad ?? 1),
+                        'UNIDADMEDIDA' => $art->siglasunat ?? 'NIU',
+                        'CANT_VENTASD' => $linea['cantidad'],
+                        'PUNI_VENTASD' => $linea['precio_unitario'],
+                        'IMPU_VENTASD' => $linea['igv'],
+                        'TNETO_VENTASD' => $linea['neto_unitario'],
+                        'TDESC_VENTASD' => 0,
+                        'TIMP_VENTASD' => $linea['total'],
+                        'ESTA_VENTASD' => '1',
+                        'TIP_IGV' => 1,
+                        'TASA_IMP' => TotalesVenta::TASA_IGV,
+                        'FEC_CREA' => $ahora,
+                        'CREA_USUARIO' => $user->name,
+                    ]);
+                }
 
-            return ['numero' => $numero, 'warehouse_document_id' => $doc->id];
-        });
+                // Formas de pago: monto aplicado (efectivo menos vuelto); suman el total de la venta.
+                foreach ($cobro['pagos'] as $pago) {
+                    DB::table('ventaformapago')->insert([
+                        'RUCEMPRESA' => $ruc,
+                        'NUME_VENTAS' => $numero,
+                        'COD_DOCUMENTO' => $cod,
+                        'SERI_VENTA' => $serie,
+                        'ID_FPAGO' => (string) $pago['forma_pago_id'],
+                        'TMONT_FORMAP' => $pago['aplicado'],
+                        'NUM_FORMAP' => $pago['referencia'],
+                        'TCAMB_FORMAP' => 1,
+                        'ESTA_FORMAP' => 1,
+                        'FEC_CREA' => $ahora->format('Y-m-d H:i:s'),
+                        'CREA_USUARIO' => $user->name,
+                        'CODSUCURSAL' => $local?->cod_establecimiento,
+                    ]);
+                }
+
+                // Documento de almacén (salida). venta_id queda NULL: `ventas` no tiene PK simple.
+                $doc = new WarehouseDocument();
+                $doc->ruc = $ruc;
+                $doc->almacen_id = $datos['almacen_id'];
+                $doc->facturacion_id = null;
+                $doc->venta_id = null;
+                $doc->user_id = $user->id;
+                $doc->operacion_id = 2; // Venta
+                $doc->tipo_movimiento = 'SALIDA';
+                $doc->fecha = $ahora;
+                $doc->estado = 1;
+                $doc->created_at = $ahora;
+                $doc->updated_at = $ahora;
+                $doc->save();
+
+                foreach ($datos['detalles'] as $det) {
+                    WarehouseDocumentDetail::create([
+                        'warehouse_document_id' => $doc->id,
+                        'cod_articulo' => $det['cod_articulo'],
+                        'cantidad' => $det['cantidad'],
+                        'precio_unitario' => $det['precio_unitario'],
+                        'costo' => 0,
+                        'estado' => 1,
+                        'created_at' => $ahora,
+                        'updated_at' => $ahora,
+                    ]);
+                }
+
+                // Una sola sentencia por artículo y siempre en el mismo orden: dos cajas vendiendo lo
+                // mismo a la vez no se bloquean ni crean dos filas. Sin fila previa, el stock nace negativo.
+                foreach (collect($datos['detalles'])->groupBy('cod_articulo')->map->sum('cantidad')->sortKeys() as $codArticulo => $cantidad) {
+                    DB::statement(
+                        'INSERT INTO inventario (ruc, almacen_id, cod_articulo, stock, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+                         ON CONFLICT (ruc, almacen_id, cod_articulo) DO UPDATE SET stock = inventario.stock + excluded.stock, updated_at = excluded.updated_at',
+                        [$ruc, $datos['almacen_id'], $codArticulo, -$cantidad, $ahora, $ahora]
+                    );
+                }
+
+                if ($clave) {
+                    DB::table('ventas_claves')->insert([
+                        'ruc' => $ruc, 'clave' => $clave, 'cod_documento' => $cod, 'serie' => $serie, 'numero' => $numero,
+                        'total' => $totales['total'], 'recibido' => $cobro['recibido'], 'vuelto' => $cobro['vuelto'], 'created_at' => $ahora,
+                    ]);
+                }
+
+                return ['numero' => $numero, 'warehouse_document_id' => $doc->id];
+            }, 3);
+        } catch (UniqueConstraintViolationException $e) {
+            // Los dos envíos llegaron casi juntos: este se deshizo entero y manda el primero.
+            return $this->ventaDeClave($ruc, $clave, $request) ?? throw $e;
+        }
 
         $comprobante = "{$serie}-{$resultado['numero']}";
 
@@ -298,35 +311,47 @@ class VentasController extends Controller
         ], 201);
     }
 
-    public function showDetails($cod_documento, $seri_venta, $nume_venta)
+    // Detalle y pagos filtran por RUCEMPRESA: la misma serie y número puede existir en otra
+    // empresa. NULL son filas antiguas que no se pudieron atribuir.
+    public function showDetails(Request $request, $cod_documento, $seri_venta, $nume_venta): JsonResponse
     {
-        try {
-            // Incluye el ruc: la PK de ventas es compuesta y la misma serie/número puede existir en otra empresa.
-            return response()->json(DB::select('SELECT * FROM "ObtenerDetallesVenta"(?, ?, ?, ?)', [
-                $cod_documento, $seri_venta, $nume_venta, auth()->user()->ruc,
-            ]));
-        } catch (\Exception $e) {
-            return response()->json(['error' => 'Error al obtener los detalles de la venta', 'message' => $e->getMessage()], 500);
+        $ruc = $request->user()->ruc;
+        if (! $this->ventaExiste($ruc, $cod_documento, $seri_venta, $nume_venta)) {
+            return response()->json([]);
         }
+        $lineas = DB::table('ventasdetalle')
+            ->where('COD_DOCUMENTO', $cod_documento)->where('SERI_VENTA', $seri_venta)->where('NUME_VENTA', $nume_venta)
+            ->where(fn ($q) => $q->where('RUCEMPRESA', $ruc)->orWhereNull('RUCEMPRESA'))
+            ->orderBy('ID_VENTASD')->get();
+        $nombres = DB::table('articulos')->where('ruc', $ruc)
+            ->whereIn('codarticulo', $lineas->pluck('COD_ARTICULO')->filter(fn ($c) => ctype_digit((string) $c))->map(fn ($c) => (int) $c)
+                ->filter(fn ($c) => $c <= 2147483647)->unique()) // un código de barras no cabe en codarticulo
+            ->pluck('nombrearticulo', 'codarticulo');
+
+        return response()->json($lineas->map(function ($l) use ($nombres) {
+            $l->nombrearticulo = $nombres[(int) $l->COD_ARTICULO] ?? null;
+
+            return $l;
+        }));
     }
 
-    public function showPaymentMethods($cod_documento, $seri_venta, $nume_venta)
+    public function showPaymentMethods(Request $request, $cod_documento, $seri_venta, $nume_venta): JsonResponse
     {
-        try {
-            $formas = $this->formasPago();
-            $filas = DB::select('SELECT * FROM "ObtenerFormasPagoVenta"(?, ?, ?, ?)', [
-                $cod_documento, $seri_venta, $nume_venta, auth()->user()->ruc,
-            ]);
+        $ruc = $request->user()->ruc;
+        if (! $this->ventaExiste($ruc, $cod_documento, $seri_venta, $nume_venta)) {
+            return response()->json([]);
+        }
+        $formas = $this->formasPago();
 
-            // Nombre legible de la forma de pago (ID_FPAGO es el código de maestroformapago).
-            return response()->json(array_map(function ($f) use ($formas) {
+        return response()->json(DB::table('ventaformapago')
+            ->where('COD_DOCUMENTO', $cod_documento)->where('SERI_VENTA', $seri_venta)->where('NUME_VENTAS', $nume_venta)
+            ->where(fn ($q) => $q->where('RUCEMPRESA', $ruc)->orWhereNull('RUCEMPRESA'))
+            ->get()
+            ->map(function ($f) use ($formas) {
                 $f->FORMA_PAGO = $formas[(int) $f->ID_FPAGO]['descripcion'] ?? "Forma {$f->ID_FPAGO}";
 
                 return $f;
-            }, $filas));
-        } catch (\Exception $e) {
-            return response()->json(['error' => 'Error al obtener las formas de pago', 'message' => $e->getMessage()], 500);
-        }
+            }));
     }
 
     // ------------------------------------------------------------------------
@@ -467,12 +492,63 @@ class VentasController extends Controller
         ];
     }
 
-    /** Stock suficiente sumando las líneas repetidas del mismo artículo. */
-    private function validarStock(string $ruc, int $almacenId, array $detalles, array $articulos): void
+    /** Venta ya registrada con esa clave, o null si aún no existe. */
+    private function ventaDeClave(string $ruc, ?string $clave, Request $request): ?JsonResponse
+    {
+        $v = $clave ? DB::table('ventas_claves')->where('ruc', $ruc)->where('clave', $clave)->first() : null;
+        if (! $v) {
+            return null;
+        }
+        $pedido = round(collect($request->input('detalles', []))->sum(fn ($d) => round((float) ($d['cantidad'] ?? 0) * (float) ($d['precio_unitario'] ?? 0), 2)), 2);
+        if (abs($pedido - (float) $v->total) >= 0.01) {
+            throw ValidationException::withMessages(['clave' => 'El cobro anterior sí quedó registrado: '.TipoComprobante::nombre($v->cod_documento)
+                ." {$v->serie}-{$v->numero} por S/ ".number_format((float) $v->total, 2).'. Quita esos productos y cobra solo lo que falte.']);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => TipoComprobante::nombre($v->cod_documento)." {$v->serie}-{$v->numero} ya estaba registrada",
+            'venta' => [
+                'cod_documento' => $v->cod_documento, 'seri_venta' => $v->serie, 'nume_venta' => $v->numero,
+                'total_venta' => (float) $v->total, 'recibido' => (float) $v->recibido, 'vuelto' => (float) $v->vuelto,
+            ],
+        ]);
+    }
+
+    private function ventaExiste(?string $ruc, $cod, $serie, $numero): bool
+    {
+        return DB::table('ventas')->where('RUCEMPRESA', $ruc)->where('COD_DOCUMENTO', $cod)
+            ->where('SERI_VENTA', $serie)->where('NUME_VENTA', $numero)->exists();
+    }
+
+    /** La caja manda: se vende de su almacén y con su serie, aunque la petición diga otra cosa. */
+    private function validarContraCaja(CajaTurno $turno, string $cod, string $serie, int $almacenId): void
+    {
+        $caja = $turno->caja;
+        if (! $caja) {
+            return;
+        }
+        $serieFija = $caja->{Caja::CAMPO_SERIE[$cod]};
+        if ($serieFija && $serieFija !== $serie) {
+            throw ValidationException::withMessages(['seri_venta' => "{$caja->nombre} emite con la serie {$serieFija}."]);
+        }
+        if ($caja->almacen_id && $caja->almacen_id !== $almacenId) {
+            throw ValidationException::withMessages(['almacen_id' => "{$caja->nombre} vende de otro almacén."]);
+        }
+    }
+
+    /**
+     * Bloquea el stock (siempre, y en orden) y comprueba que alcance, sumando las líneas repetidas.
+     * La caja que vende sin stock también bloquea, para no cruzarse con otra venta.
+     */
+    private function validarStock(string $ruc, int $almacenId, array $detalles, array $articulos, bool $sinStock): void
     {
         $pedido = collect($detalles)->groupBy('cod_articulo')->map(fn ($l) => $l->sum('cantidad'));
         $stock = DB::table('inventario')->where('ruc', $ruc)->where('almacen_id', $almacenId)
-            ->whereIn('cod_articulo', $pedido->keys())->lockForUpdate()->pluck('stock', 'cod_articulo');
+            ->whereIn('cod_articulo', $pedido->keys())->orderBy('cod_articulo')->lockForUpdate()->pluck('stock', 'cod_articulo');
+        if ($sinStock) {
+            return;
+        }
 
         $faltantes = $pedido->filter(fn ($cant, $cod) => (float) ($stock[$cod] ?? 0) < $cant)
             ->map(fn ($cant, $cod) => sprintf(

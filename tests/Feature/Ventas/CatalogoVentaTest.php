@@ -56,14 +56,14 @@ class CatalogoVentaTest extends TestCase
 
     public function test_configuracion_trae_fecha_de_hoy_y_tipos_factura_boleta_ticket(): void
     {
-        $this->crearAlmacen(self::RUC, 'Tienda');
         $this->crearAlmacen(self::OTRO_RUC, 'Ajeno');
+        $this->crearAlmacen(self::RUC, 'Tienda');
+        $this->abrirTurno($this->user, self::RUC);
 
         $this->actingAs($this->user)->getJson('/api/ventas/configuracion')
             ->assertOk()
             ->assertJsonPath('fecha', now()->format('Y-m-d'))
             ->assertJsonPath('tipos.2.nombre', 'Ticket')
-            ->assertJsonCount(1, 'almacenes')
-            ->assertJsonPath('almacenes.0.nombre', 'Tienda');
+            ->assertJsonPath('caja.almacen.nombre', 'Tienda');
     }
 }

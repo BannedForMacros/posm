@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\ArticuloController;
 use App\Http\Controllers\Api\VentasController;
 use App\Http\Controllers\Api\SerieDocumentoController;
 use App\Http\Controllers\Api\CajaController;
+use App\Http\Controllers\Api\CajaConfiguracionController;
 use App\Http\Controllers\Api\ClienteController;
 use App\Http\Controllers\Api\UnidadMedidaController;
 use App\Http\Controllers\Api\FamiliaController;
@@ -283,6 +284,12 @@ Route::prefix('api/almacenes')->group(function() {
             ->name('api.articulos_manage.siguiente_codigo');
         Route::get('/{codarticulo}', [ArticuloManageController::class, 'show'])
             ->name('api.articulos_manage.show');
+        Route::get('/{codarticulo}/foto', [ArticuloManageController::class, 'foto'])
+            ->name('api.articulos_manage.foto');
+        Route::post('/{codarticulo}/foto', [ArticuloManageController::class, 'guardarFoto'])
+            ->name('api.articulos_manage.foto.store');
+        Route::delete('/{codarticulo}/foto', [ArticuloManageController::class, 'quitarFoto'])
+            ->name('api.articulos_manage.foto.destroy');
         Route::put('/{codarticulo}', [ArticuloManageController::class, 'update'])
             ->name('api.articulos_manage.update');
         Route::delete('/{codarticulo}', [ArticuloManageController::class, 'destroy'])
@@ -408,7 +415,21 @@ Route::prefix('api/caja')->group(function () {
     Route::post('/cerrar', [CajaController::class, 'cerrar'])->name('api.caja.cerrar');
     Route::get('/turnos', [CajaController::class, 'index'])->name('api.caja.turnos');
     Route::get('/turnos/{id}', [CajaController::class, 'show'])->name('api.caja.turnos.show');
+    Route::post('/turnos/{id}/cerrar', [CajaController::class, 'cerrar'])->name('api.caja.turnos.cerrar');
+    Route::post('/movimientos', [CajaController::class, 'movimiento'])->name('api.caja.movimientos');
 });
+Route::get('/caja/turnos/{id}/imprimir', [CajaController::class, 'imprimir'])->name('caja.turnos.imprimir');
+
+// Configuración de las cajas (solo quien administra; lo valida el controlador)
+Route::get('/cajas', fn () => Inertia::render('Cajas/index'))->name('cajas.index');
+Route::prefix('api/cajas')->group(function () {
+    Route::get('/', [CajaConfiguracionController::class, 'index'])->name('api.cajas.index');
+    Route::post('/', [CajaConfiguracionController::class, 'store'])->name('api.cajas.store');
+    Route::put('/{id}', [CajaConfiguracionController::class, 'update'])->whereNumber('id')->name('api.cajas.update');
+});
+
+// Punto de venta a pantalla completa
+Route::get('/pos', fn () => Inertia::render('Pos/index'))->name('pos');
 
 Route::get('/clientes', fn () => Inertia::render('Clientes/index'))->name('clientes.index');
 Route::get('/api/clientes', [ClienteController::class, 'index'])->name('api.clientes.index');

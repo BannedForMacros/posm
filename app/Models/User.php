@@ -135,6 +135,14 @@ class User extends Authenticatable
         return $empresa?->pivot?->rol;
     }
 
+    /** Dueño o administrador de la empresa activa (o superadmin). */
+    public function administraEmpresaActiva(): bool
+    {
+        $id = app(TenantContext::class)->id();
+
+        return $id !== null && in_array($this->rolEnEmpresa($id), ['admin', 'superadmin'], true);
+    }
+
     public function scopeActivos(Builder $query): Builder
     {
         return $query->where('activo', true);

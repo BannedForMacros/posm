@@ -9,6 +9,7 @@ use App\Services\CodigoArticulo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -130,7 +131,62 @@ class ArticuloManageController extends Controller
         return response()->json(['message' => 'Artículo eliminado correctamente']);
     }
 
+    // GET /api/articulos-manage/{codarticulo}/foto — privada: exige sesión y ser de la empresa.
+    public function foto($codarticulo)
+    {
+        $articulo = $this->buscar($codarticulo);
+        abort_unless($articulo?->foto && Storage::disk('local')->exists($articulo->foto), 404);
+
+        return Storage::disk('local')->response($articulo->foto, null, ['Cache-Control' => 'private, max-age=604800']);
+    }
+
+    // POST /api/articulos-manage/{codarticulo}/foto  (multipart: foto)
+    public function guardarFoto(Request $request, $codarticulo): JsonResponse
+    {
+        $articulo = $this->buscar($codarticulo);
+        if (! $articulo) {
+            return response()->json(['message' => 'Artículo no encontrado'], 404);
+        }
+        $request->validate(['foto' => 'required|image|mimes:jpg,jpeg,png,webp|max:4096'], [
+            'foto.required' => 'Elige una foto.',
+            'foto.image' => 'El archivo debe ser una imagen.',
+            'foto.mimes' => 'Usa una foto JPG, PNG o WebP.',
+            'foto.max' => 'La foto no puede pesar más de 4 MB.',
+            'foto.uploaded' => 'La foto no se pudo subir. Prueba con una más liviana.',
+        ]);
+
+        $anterior = $articulo->foto;
+        $articulo->foto = $request->file('foto')->store("articulos/{$articulo->ruc}", 'local');
+        $articulo->save();
+        $this->borrarFoto($anterior);
+
+        return response()->json(['message' => 'Foto guardada', 'data' => $articulo->fresh()]);
+    }
+
+    // DELETE /api/articulos-manage/{codarticulo}/foto
+    public function quitarFoto($codarticulo): JsonResponse
+    {
+        $articulo = $this->buscar($codarticulo);
+        if (! $articulo) {
+            return response()->json(['message' => 'Artículo no encontrado'], 404);
+        }
+        $anterior = $articulo->foto;
+        $articulo->foto = null;
+        $articulo->save();
+        $this->borrarFoto($anterior);
+
+        return response()->json(['message' => 'Foto quitada']);
+    }
+
     // ----------------------------------------------------------------------
+
+    /** Solo borra archivos que subió este módulo; `foto` puede traer rutas antiguas de otro sistema. */
+    private function borrarFoto(?string $ruta): void
+    {
+        if ($ruta && str_starts_with($ruta, 'articulos/')) {
+            Storage::disk('local')->delete($ruta);
+        }
+    }
 
     private function validar(Request $request, string $ruc, ?Articulo $actual = null): array
     {

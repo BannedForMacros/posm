@@ -23,7 +23,7 @@ final class TipoComprobante
     /** @return string[] */
     public static function codigos(): array
     {
-        return array_keys(self::TIPOS);
+        return array_map('strval', array_keys(self::TIPOS)); // PHP convierte la clave '12' en entero
     }
 
     public static function existe(?string $codigo): bool

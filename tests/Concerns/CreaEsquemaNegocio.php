@@ -99,6 +99,7 @@ trait CreaEsquemaNegocio
             $t->integer('cod_articulo');
             $t->decimal('stock', 14, 4)->default(0);
             $t->timestamps();
+            $t->unique(['ruc', 'almacen_id', 'cod_articulo']);
         });
 
         Schema::create('lista_precios', function (Blueprint $t) {
@@ -141,7 +142,7 @@ trait CreaEsquemaNegocio
         });
 
         Schema::create('ventasdetalle', function (Blueprint $t) {
-            foreach (['COD_DOCUMENTO', 'SERI_VENTA', 'NUME_VENTA', 'COD_ARTICULO', 'CODIGOARTINTERNO', 'COD_UNIDADM',
+            foreach (['RUCEMPRESA', 'COD_DOCUMENTO', 'SERI_VENTA', 'NUME_VENTA', 'COD_ARTICULO', 'CODIGOARTINTERNO', 'COD_UNIDADM',
                 'UNIDADMEDIDA', 'ESTA_VENTASD', 'FEC_CREA', 'CREA_USUARIO'] as $c) {
                 $t->string($c, 150)->nullable();
             }
@@ -166,7 +167,7 @@ trait CreaEsquemaNegocio
         ]);
 
         Schema::create('ventaformapago', function (Blueprint $t) {
-            foreach (['NUME_VENTAS', 'COD_DOCUMENTO', 'SERI_VENTA', 'ID_FPAGO', 'NUM_FORMAP', 'FEC_CREA', 'CREA_USUARIO', 'CODSUCURSAL'] as $c) {
+            foreach (['RUCEMPRESA', 'NUME_VENTAS', 'COD_DOCUMENTO', 'SERI_VENTA', 'ID_FPAGO', 'NUM_FORMAP', 'FEC_CREA', 'CREA_USUARIO', 'CODSUCURSAL'] as $c) {
                 $t->text($c)->nullable();
             }
             $t->decimal('TMONT_FORMAP', 14, 2)->nullable();
@@ -237,10 +238,10 @@ trait CreaEsquemaNegocio
 
     protected function ponerStock(string $ruc, int $almacenId, int $codArticulo, float $stock): void
     {
-        DB::table('inventario')->insert([
-            'ruc' => $ruc, 'almacen_id' => $almacenId, 'cod_articulo' => $codArticulo, 'stock' => $stock,
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
+        DB::table('inventario')->updateOrInsert(
+            ['ruc' => $ruc, 'almacen_id' => $almacenId, 'cod_articulo' => $codArticulo],
+            ['stock' => $stock, 'created_at' => now(), 'updated_at' => now()]
+        );
     }
 
     /** Turno de caja abierto (las ventas lo exigen). */

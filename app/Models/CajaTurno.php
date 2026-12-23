@@ -16,6 +16,7 @@ class CajaTurno extends Model
     protected $fillable = [
         'ruc', 'user_id', 'sucursal_id', 'estado', 'abierto_en', 'monto_apertura', 'cerrado_en',
         'efectivo_esperado', 'efectivo_contado', 'diferencia', 'resumen', 'denominaciones', 'observacion',
+        'caja_id', 'cerrado_por', 'cierre_ciego',
     ];
 
     protected $casts = [
@@ -27,11 +28,22 @@ class CajaTurno extends Model
         'diferencia' => 'float',
         'resumen' => 'array',
         'denominaciones' => 'array',
+        'cierre_ciego' => 'boolean',
     ];
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function caja(): BelongsTo
+    {
+        return $this->belongsTo(Caja::class);
+    }
+
+    public function cerradoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cerrado_por');
     }
 
     /** Turno abierto del usuario en la empresa (como máximo hay uno). */

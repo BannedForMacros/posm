@@ -1,7 +1,7 @@
 export const customStyles = {
     headRow: {
       style: {
-        backgroundColor: '#333',
+        backgroundColor: '#0f172a',
         color: '#fff',
         fontSize: '16px',
         fontWeight: 'bold',
@@ -11,7 +11,7 @@ export const customStyles = {
       style: {
         fontSize: '14px',
         '&:hover': {
-          backgroundColor: '#f5f5f5',
+          backgroundColor: '#f1f5f9',
         },
       },
     },

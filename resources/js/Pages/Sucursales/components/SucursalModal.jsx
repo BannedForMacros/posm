@@ -7,7 +7,7 @@ import { erroresDeServidor } from '@/Pages/ArticuloManage/utils/articulo';
 const input =
   'mt-1 block w-full h-10 rounded-lg border px-3 text-gray-900 placeholder:text-gray-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-2 disabled:bg-gray-100';
 const clase = (err, extra = '') =>
-  `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-orange-500 focus:ring-orange-500/40'} ${extra}`;
+  `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-marca-500 focus:ring-marca-500/40'} ${extra}`;
 
 const VACIO = { nombre: '', cod_establecimiento: '', direccion: '', ubigeo: '' };
 

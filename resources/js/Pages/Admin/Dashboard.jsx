@@ -24,12 +24,12 @@ export default function Dashboard({ stats, empresasRecientes, usuariosRecientes,
     <AdminLayout title="Dashboard">
       <div className="space-y-6">
         <section className="relative overflow-hidden rounded-3xl bg-slate-950 p-6 text-white shadow-xl sm:p-8">
-          <div className="absolute -right-16 -top-24 h-64 w-64 rounded-full bg-orange-600/30 blur-3xl" />
+          <div className="absolute -right-16 -top-24 h-64 w-64 rounded-full bg-marca-600/30 blur-3xl" />
           <div className="absolute -bottom-24 right-32 h-56 w-56 rounded-full bg-violet-600/20 blur-3xl" />
 
           <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
-              <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-orange-200 ring-1 ring-inset ring-white/15">
+              <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-marca-200 ring-1 ring-inset ring-white/15">
                 <ShieldCheck size={14} />
                 Panel de superadministración
               </p>
@@ -45,7 +45,7 @@ export default function Dashboard({ stats, empresasRecientes, usuariosRecientes,
             <div className="flex flex-wrap gap-2">
               <Link
                 href="/admin/empresas?nueva=1"
-                className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-orange-950/30 transition hover:bg-orange-500"
+                className="inline-flex items-center gap-2 rounded-xl bg-marca-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-marca-950/30 transition hover:bg-marca-500"
               >
                 <Plus size={17} />
                 Nueva empresa
@@ -104,7 +104,7 @@ export default function Dashboard({ stats, empresasRecientes, usuariosRecientes,
                 </div>
                 <Link
                   href="/admin/empresas"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 hover:text-orange-700"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-marca-600 hover:text-marca-700"
                 >
                   Ver todas <ChevronRight size={14} />
                 </Link>
@@ -123,7 +123,7 @@ export default function Dashboard({ stats, empresasRecientes, usuariosRecientes,
                     href={`/admin/empresas/${empresa.id}`}
                     className="flex items-center gap-3 px-5 py-3.5 transition hover:bg-slate-50"
                   >
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-orange-50 text-sm font-bold text-orange-600">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-marca-50 text-sm font-bold text-marca-600">
                       {empresa.nombre?.[0]?.toUpperCase() ?? 'E'}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -153,7 +153,7 @@ export default function Dashboard({ stats, empresasRecientes, usuariosRecientes,
                 </div>
                 <Link
                   href="/admin/usuarios"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 hover:text-orange-700"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-marca-600 hover:text-marca-700"
                 >
                   Ver todos <ChevronRight size={14} />
                 </Link>
@@ -211,7 +211,7 @@ export default function Dashboard({ stats, empresasRecientes, usuariosRecientes,
                 <span className="w-40 truncate text-sm text-slate-600">{empresa.nombre}</span>
                 <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className="h-full rounded-full bg-orange-500 transition-all"
+                    className="h-full rounded-full bg-marca-500 transition-all"
                     style={{ width: `${Math.max((empresa.users_count / maxUsers) * 100, 4)}%` }}
                   />
                 </div>

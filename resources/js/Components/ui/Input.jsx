@@ -16,7 +16,7 @@ export const Input = React.forwardRef(({ error, label, className = '', ...props 
                     border border-gray-300
                     text-gray-900 
                     placeholder:text-gray-400
-                    focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500
+                    focus:outline-none focus:ring-2 focus:ring-marca-500 focus:border-marca-500
                     transition duration-200
                     ${error ? 'border-red-500 focus:ring-red-500 focus:border-red-500' : ''}
                     ${className}

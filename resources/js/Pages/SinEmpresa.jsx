@@ -30,7 +30,7 @@ export default function SinEmpresa() {
 
       <div className="w-full max-w-lg">
         <div className="mb-6 flex items-center justify-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-xl bg-orange-600 text-lg font-bold text-white shadow-lg shadow-orange-950/20">
+          <span className="grid h-11 w-11 place-items-center rounded-xl bg-marca-600 text-lg font-bold text-white shadow-lg shadow-marca-950/20">
             P
           </span>
           <div>
@@ -72,7 +72,7 @@ export default function SinEmpresa() {
                     disabled={seleccionando !== null}
                     className={cn(
                       'flex w-full items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-left transition',
-                      'hover:border-orange-300 hover:bg-orange-50/60 disabled:cursor-wait disabled:opacity-60',
+                      'hover:border-marca-300 hover:bg-marca-50/60 disabled:cursor-wait disabled:opacity-60',
                     )}
                   >
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500">

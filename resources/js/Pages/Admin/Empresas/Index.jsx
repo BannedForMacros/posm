@@ -64,13 +64,13 @@ export default function EmpresasIndex({ empresas, filters }) {
       header: 'Empresa',
       render: (empresa) => (
         <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-orange-50 text-sm font-bold text-orange-600">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-marca-50 text-sm font-bold text-marca-600">
             {empresa.nombre?.[0]?.toUpperCase() ?? 'E'}
           </span>
           <div className="min-w-0">
             <Link
               href={`/admin/empresas/${empresa.id}`}
-              className="block truncate font-medium text-slate-800 hover:text-orange-600"
+              className="block truncate font-medium text-slate-800 hover:text-marca-600"
             >
               {empresa.nombre}
             </Link>
@@ -132,7 +132,7 @@ export default function EmpresasIndex({ empresas, filters }) {
             type="button"
             onClick={() => openEdit(empresa)}
             title="Editar empresa"
-            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-orange-600"
+            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-marca-600"
           >
             <Pencil size={16} />
           </button>

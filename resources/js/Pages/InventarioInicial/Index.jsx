@@ -396,7 +396,7 @@ export default function InventarioIndex({ auth }) {
             {/* Botón Stock Inicial */}
             {!isAsignandoStock && !isAsignandoMinMax ? (
               <button
-                className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition"
+                className="bg-marca-600 text-white px-4 py-2 rounded hover:bg-marca-700 transition"
                 onClick={handleAsignarStockInicial}
                 disabled={almacenId === '0'}
               >
@@ -424,7 +424,7 @@ export default function InventarioIndex({ auth }) {
             {/* Botón Stock Min/Max */}
             {!isAsignandoMinMax && !isAsignandoStock ? (
               <button
-                className="bg-orange-500 text-white px-4 py-2 rounded hover:bg-orange-600 transition"
+                className="bg-marca-500 text-white px-4 py-2 rounded hover:bg-marca-600 transition"
                 onClick={handleAsignarMinMax}
                 disabled={almacenId === '0'}
               >

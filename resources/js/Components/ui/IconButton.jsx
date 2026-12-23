@@ -14,8 +14,8 @@ const IconButton = ({
   
   const variants = {
     default: "bg-gray-100 text-gray-700 hover:bg-gray-200 focus:ring-gray-500",
-    primary: "bg-orange-600 text-white hover:bg-orange-700 focus:ring-orange-500",
-    info: "bg-blue-600 text-white hover:bg-blue-700 focus:ring-blue-500",
+    primary: "bg-marca-600 text-white hover:bg-marca-700 focus:ring-marca-500",
+    info: "bg-marca-600 text-white hover:bg-marca-700 focus:ring-marca-500",
     warning: "bg-yellow-500 text-white hover:bg-yellow-600 focus:ring-yellow-500",
   };
 

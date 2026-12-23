@@ -95,7 +95,7 @@ const DataTable = ({ columns, data: initialData }) => {
           </div>
           <input
             type="text"
-            className="bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block pl-10 p-2 w-64"
+            className="bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-marca-500 focus:border-marca-500 block pl-10 p-2 w-64"
             placeholder="Buscar..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -105,7 +105,7 @@ const DataTable = ({ columns, data: initialData }) => {
         <div className="flex items-center space-x-2">
           <span className="text-sm text-gray-600">Filas por página:</span>
           <select
-            className="bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 p-2"
+            className="bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-marca-500 focus:border-marca-500 p-2"
             value={rowsPerPage}
             onChange={(e) => {
               setRowsPerPage(Number(e.target.value));
@@ -199,7 +199,7 @@ const DataTable = ({ columns, data: initialData }) => {
               key={number}
               className={`px-3 py-1 rounded-md text-sm ${
                 currentPage === number
-                  ? 'bg-blue-500 text-white'
+                  ? 'bg-marca-500 text-white'
                   : 'bg-gray-100 hover:bg-gray-200'
               }`}
               onClick={() => setCurrentPage(number)}

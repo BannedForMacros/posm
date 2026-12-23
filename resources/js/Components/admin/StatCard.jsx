@@ -3,8 +3,8 @@ import { cn } from '@/lib/utils';
 
 const accents = {
   orange: {
-    icon: 'bg-orange-100 text-orange-600',
-    bar: 'bg-orange-500',
+    icon: 'bg-marca-100 text-marca-600',
+    bar: 'bg-marca-500',
   },
   emerald: {
     icon: 'bg-emerald-100 text-emerald-600',

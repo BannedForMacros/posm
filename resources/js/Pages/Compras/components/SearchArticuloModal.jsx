@@ -68,7 +68,7 @@ const SearchArticuloModal = ({ isOpen, onClose, onSelect }) => {
             {filtered.map(art => (
               <tr
                 key={art.codarticulo}
-                className="border-b cursor-pointer hover:bg-blue-50 transition-colors"
+                className="border-b cursor-pointer hover:bg-marca-50 transition-colors"
                 onClick={() => onSelect(art)}
                 title="Seleccionar artículo"
               >

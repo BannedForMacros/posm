@@ -12,7 +12,7 @@ export function SearchInput({ value, onChange, placeholder = 'Buscar...', classN
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 shadow-sm transition placeholder:text-slate-400 focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+        className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 shadow-sm transition placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
       />
     </div>
   );
@@ -36,7 +36,7 @@ export function StatusBadge({ active, activeLabel = 'Activo', inactiveLabel = 'I
 
 const roleStyles = {
   superadmin: 'bg-violet-50 text-violet-700 ring-violet-600/20',
-  admin: 'bg-orange-50 text-orange-700 ring-orange-600/20',
+  admin: 'bg-marca-50 text-marca-700 ring-marca-600/20',
   operador: 'bg-sky-50 text-sky-700 ring-sky-600/20',
 };
 
@@ -185,7 +185,7 @@ export function Pagination({ paginator }) {
               className={cn(
                 'rounded-lg px-3 py-1.5 text-sm font-medium transition',
                 link.active
-                  ? 'bg-orange-600 text-white shadow-sm'
+                  ? 'bg-marca-600 text-white shadow-sm'
                   : 'text-slate-600 hover:bg-slate-100',
                 isEdge && 'px-2.5',
               )}

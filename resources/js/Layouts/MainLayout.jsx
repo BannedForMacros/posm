@@ -76,7 +76,7 @@ export default function MainLayout({ children }) {
 
             {empresaActual && (
               <span className="ml-auto flex min-w-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600">
-                <Building2 size={13} className="shrink-0 text-orange-500" />
+                <Building2 size={13} className="shrink-0 text-marca-500" />
                 <span className="max-w-[140px] truncate font-medium">
                   {empresaActual.nombre}
                 </span>

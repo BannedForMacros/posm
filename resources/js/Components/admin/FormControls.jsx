@@ -2,7 +2,7 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 
 const fieldBase =
-  'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm transition placeholder:text-slate-400 focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500';
+  'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm transition placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500';
 
 export function Field({ label, htmlFor, error, hint, required, children, className }) {
   return (
@@ -10,7 +10,7 @@ export function Field({ label, htmlFor, error, hint, required, children, classNa
       {label && (
         <label htmlFor={htmlFor} className="block text-sm font-medium text-slate-700">
           {label}
-          {required && <span className="ml-0.5 text-orange-600">*</span>}
+          {required && <span className="ml-0.5 text-marca-600">*</span>}
         </label>
       )}
       {children}
@@ -76,8 +76,8 @@ export function Toggle({ checked, onChange, label, description, disabled = false
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
-          'relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2',
-          checked ? 'bg-orange-600' : 'bg-slate-300',
+          'relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-marca-500 focus:ring-offset-2',
+          checked ? 'bg-marca-600' : 'bg-slate-300',
         )}
       >
         <span

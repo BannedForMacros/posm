@@ -134,7 +134,7 @@ const Ventas = () => {
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
           <input
             type="text"
-            className="w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+            className="w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-marca-500"
             placeholder="Buscar por documento, cliente..."
             value={filterText}
             onChange={handleFilterChange}
@@ -153,7 +153,7 @@ const Ventas = () => {
         </div>
 
         <select
-          className="px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 min-w-[180px]"
+          className="px-4 py-2 border rounded-lg focus:ring-2 focus:ring-marca-500 min-w-[180px]"
           value={selectedMonth}
           onChange={e => setSelectedMonth(e.target.value)}
         >
@@ -167,7 +167,7 @@ const Ventas = () => {
         </select>
 
         <select
-          className="px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 min-w-[180px]"
+          className="px-4 py-2 border rounded-lg focus:ring-2 focus:ring-marca-500 min-w-[180px]"
           value={selectedYear}
           onChange={e => setSelectedYear(e.target.value)}
         >
@@ -287,7 +287,7 @@ const Ventas = () => {
         >
           {loadingDetails ? (
             <div className="flex justify-center p-4">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-marca-500"></div>
             </div>
           ) : selectedVenta ? (
             <div className="space-y-6">

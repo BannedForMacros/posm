@@ -42,7 +42,7 @@ const SearchProveedorModal = ({ isOpen, onClose, onSelect }) => {
             {filtered.map(prov => (
               <tr
                 key={prov.id}
-                className="border-b cursor-pointer hover:bg-blue-50 transition-colors"
+                className="border-b cursor-pointer hover:bg-marca-50 transition-colors"
                 onClick={() => onSelect(prov)}
                 title="Seleccionar proveedor"
               >

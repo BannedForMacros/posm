@@ -65,7 +65,7 @@ const ViewModal = ({ isOpen, onClose, proveedor }) => {
       <div className="flex justify-end border-t bg-gray-50 p-4">
         <button
           type="button"
-          className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
+          className="bg-marca-500 text-white px-4 py-2 rounded hover:bg-marca-600 transition"
           onClick={onClose}
         >
           Cerrar

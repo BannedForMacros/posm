@@ -43,7 +43,7 @@ const ListaPreciosIndex = () => {
         <div className="flex gap-2">
           {/* Botón para ver/editar */}
           <button
-            className="bg-blue-500 hover:bg-blue-600 text-white p-2 rounded flex items-center justify-center"
+            className="bg-marca-500 hover:bg-marca-600 text-white p-2 rounded flex items-center justify-center"
             onClick={() => {
               setListaViewId(row.id);
               setIsViewOpen(true);
@@ -75,7 +75,7 @@ const ListaPreciosIndex = () => {
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-3xl font-bold text-gray-800">Listas de Precios</h1>
           <button
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded transition"
+            className="bg-marca-600 hover:bg-marca-700 text-white px-4 py-2 rounded transition"
             onClick={() => setIsCreateOpen(true)}
           >
             Crear Lista de Precios

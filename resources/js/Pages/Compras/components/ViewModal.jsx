@@ -177,7 +177,7 @@ const ViewModal = ({ isOpen, onClose, compra }) => {
                     return (
                       <tr
                         key={index}
-                        className={`border-b ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-blue-50 transition-colors`}
+                        className={`border-b ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-marca-50 transition-colors`}
                       >
                         <td className="p-3 border-r">
                           <div className="font-medium text-gray-800">
@@ -256,7 +256,7 @@ const ViewModal = ({ isOpen, onClose, compra }) => {
               // Aquí iría la lógica para descargar o imprimir
               Swal.fire('Información', 'Función de impresión no implementada', 'info');
             }}
-            className="px-4 py-2 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg font-medium transition-colors flex items-center"
+            className="px-4 py-2 bg-marca-50 text-marca-600 hover:bg-marca-100 rounded-lg font-medium transition-colors flex items-center"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"

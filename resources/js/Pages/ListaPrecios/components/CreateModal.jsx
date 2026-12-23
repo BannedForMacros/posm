@@ -244,7 +244,7 @@ const CreateModal = ({ isOpen, onClose, onCreated }) => {
           </button>
           <button
             type="button"
-            className="rounded bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700"
+            className="rounded bg-marca-600 px-4 py-2 text-white transition hover:bg-marca-700"
             onClick={handleCrear}
           >
             Crear

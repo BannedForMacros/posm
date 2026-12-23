@@ -7,7 +7,7 @@ export const customStyles = {
     headCells: {
       style: {
         fontWeight: 'bold',
-        backgroundColor: '#f5f5f5',
+        backgroundColor: '#f1f5f9',
       },
     },
     cells: {

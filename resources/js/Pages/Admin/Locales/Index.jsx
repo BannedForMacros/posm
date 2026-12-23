@@ -107,7 +107,7 @@ export default function LocalesIndex({ locales, empresas, filters }) {
             type="button"
             onClick={() => openEdit(local)}
             title="Editar local"
-            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-orange-600"
+            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-marca-600"
           >
             <Pencil size={16} />
           </button>

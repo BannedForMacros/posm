@@ -1,7 +1,7 @@
 const tableStyles = {
   headRow: {
     style: {
-      backgroundColor: '#333',
+      backgroundColor: '#0f172a',
       color: '#fff',
     },
   },

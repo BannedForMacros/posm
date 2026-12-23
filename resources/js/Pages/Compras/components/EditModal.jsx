@@ -171,7 +171,7 @@ const EditModal = ({ isOpen, onClose, compra, editarCompraFn }) => {
           <div className="flex justify-between items-center gap-2 flex-wrap">
             <h2 className="font-bold text-lg">Productos</h2>
             <button
-              className="inline-flex items-center gap-2 bg-blue-600 text-white px-3 py-1.5 rounded hover:bg-blue-700 transition"
+              className="inline-flex items-center gap-2 bg-marca-600 text-white px-3 py-1.5 rounded hover:bg-marca-700 transition"
               onClick={handleAgregarProducto}
             >
               <Plus size={16} />

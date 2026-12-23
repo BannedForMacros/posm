@@ -250,7 +250,7 @@ export default function MovementsIndex() {
         {/* Stock Final */}
         {almacenId && productId && (
           <div className="flex justify-end mt-2">
-            <div className="border bg-gray-50 rounded p-2 font-semibold text-blue-600">
+            <div className="border bg-gray-50 rounded p-2 font-semibold text-marca-600">
               Stock Final: {stockFinal !== '' ? stockFinal : '---'}
             </div>
           </div>

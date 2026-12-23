@@ -46,7 +46,7 @@ export default function CreateModal({ isOpen, onClose }) {
         </div>
 
         <button
-          className="bg-blue-500 text-white px-3 py-2 rounded"
+          className="bg-marca-500 text-white px-3 py-2 rounded"
           onClick={handleCreate}
         >
           Guardar

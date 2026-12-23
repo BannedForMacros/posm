@@ -190,7 +190,7 @@ export default function EmpresaShow({
             type="button"
             onClick={() => openLocal(local)}
             title="Editar local"
-            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-orange-600"
+            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-marca-600"
           >
             <Pencil size={16} />
           </button>
@@ -212,18 +212,18 @@ export default function EmpresaShow({
       <div className="space-y-6">
         <Link
           href="/admin/empresas"
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-orange-600"
+          className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-marca-600"
         >
           <ArrowLeft size={16} />
           Volver a empresas
         </Link>
 
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <div className="h-2 bg-gradient-to-r from-orange-500 via-orange-400 to-amber-300" />
+          <div className="h-2 bg-marca-600" />
           <div className="p-6">
             <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
               <div className="flex items-start gap-4">
-                <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-orange-50 text-2xl font-bold text-orange-600">
+                <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-marca-50 text-2xl font-bold text-marca-600">
                   {empresa.nombre?.[0]?.toUpperCase() ?? 'E'}
                 </span>
                 <div>
@@ -290,7 +290,7 @@ export default function EmpresaShow({
                 onClick={() => setTab(item.key)}
                 className={`whitespace-nowrap rounded-t-lg px-4 py-2.5 text-sm font-medium transition ${
                   tab === item.key
-                    ? 'border-b-2 border-orange-500 text-orange-600'
+                    ? 'border-b-2 border-marca-500 text-marca-600'
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -361,7 +361,7 @@ export default function EmpresaShow({
                 </div>
 
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-5">
-                  <span className="inline-flex rounded-xl bg-orange-50 p-2.5 text-orange-600">
+                  <span className="inline-flex rounded-xl bg-marca-50 p-2.5 text-marca-600">
                     <ShieldCheck size={20} />
                   </span>
                   <h3 className="mt-3 text-sm font-semibold text-slate-800">Cómo funciona</h3>

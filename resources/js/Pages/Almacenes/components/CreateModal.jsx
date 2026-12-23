@@ -43,7 +43,7 @@ export const CreateModal = ({ isOpen, onClose, onSubmit }) => {
         <label className="block text-sm font-semibold mb-2">
           Sucursal *
           <select
-            className="mt-1 block w-full border p-2 rounded focus:ring-2 focus:ring-blue-500"
+            className="mt-1 block w-full border p-2 rounded focus:ring-2 focus:ring-marca-500"
             value={formData.sucursal_id}
             onChange={(e) => setFormData({ ...formData, sucursal_id: e.target.value })}
             required
@@ -62,7 +62,7 @@ export const CreateModal = ({ isOpen, onClose, onSubmit }) => {
           Nombre *
           <input
             type="text"
-            className="mt-1 block w-full border p-2 rounded focus:ring-2 focus:ring-blue-500"
+            className="mt-1 block w-full border p-2 rounded focus:ring-2 focus:ring-marca-500"
             value={formData.nombre}
             onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
             required
@@ -74,7 +74,7 @@ export const CreateModal = ({ isOpen, onClose, onSubmit }) => {
           Ubicación *
           <input
             type="text"
-            className="mt-1 block w-full border p-2 rounded focus:ring-2 focus:ring-blue-500"
+            className="mt-1 block w-full border p-2 rounded focus:ring-2 focus:ring-marca-500"
             value={formData.ubicacion}
             onChange={(e) => setFormData({ ...formData, ubicacion: e.target.value })}
             required
@@ -92,7 +92,7 @@ export const CreateModal = ({ isOpen, onClose, onSubmit }) => {
           />
           <button
             onClick={handleCrear}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm font-medium"
+            className="px-4 py-2 bg-marca-600 text-white rounded-md hover:bg-marca-700 transition-colors text-sm font-medium"
           >
             Guardar
           </button>

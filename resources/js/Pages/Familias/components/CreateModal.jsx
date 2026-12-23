@@ -6,7 +6,7 @@ import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/Articulo
 const input =
   'mt-1 block w-full h-10 rounded-lg border px-3 text-gray-900 placeholder:text-gray-400 transition-[border-color,box-shadow] ' +
   'duration-150 ease-out focus:outline-none focus:ring-2 bg-white';
-const clase = (err) => `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-orange-500 focus:ring-orange-500/40'}`;
+const clase = (err) => `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-marca-500 focus:ring-marca-500/40'}`;
 
 /**
  * @param editar   fila a editar (null = crear)

@@ -9,8 +9,8 @@ const StatsCard = ({ title, value, icon: Icon, trend, description }) => {
           <p className="text-2xl font-bold mt-1">{value}</p>
         </div>
         {Icon && (
-          <div className="bg-orange-100 p-3 rounded-lg">
-            <Icon className="w-6 h-6 text-orange-600" />
+          <div className="bg-marca-100 p-3 rounded-lg">
+            <Icon className="w-6 h-6 text-marca-600" />
           </div>
         )}
       </div>

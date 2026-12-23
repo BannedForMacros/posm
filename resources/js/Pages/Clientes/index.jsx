@@ -82,7 +82,7 @@ const ClientesIndex = () => {
       width: '160px',
       cell: (r) => (
         <div>
-          <span className={`mr-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${r.tipo_documento === 'RUC' ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-600'}`}>
+          <span className={`mr-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${r.tipo_documento === 'RUC' ? 'bg-marca-50 text-marca-700' : 'bg-gray-100 text-gray-600'}`}>
             {r.tipo_documento}
           </span>
           <span className="font-mono tabular-nums">{r.numero_documento}</span>
@@ -138,7 +138,7 @@ const ClientesIndex = () => {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <input
                 type="search"
-                className="h-10 w-full rounded-lg border border-gray-300 pl-9 pr-3 text-sm focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/40 sm:w-72"
+                className="h-10 w-full rounded-lg border border-gray-300 pl-9 pr-3 text-sm focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/40 sm:w-72"
                 placeholder="Buscar por documento, nombre o teléfono"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}

@@ -139,7 +139,7 @@ const SucursalesIndex = () => {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <input
                 type="search"
-                className="h-10 w-full rounded-lg border border-gray-300 pl-9 pr-3 text-sm focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/40 sm:w-72"
+                className="h-10 w-full rounded-lg border border-gray-300 pl-9 pr-3 text-sm focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/40 sm:w-72"
                 placeholder="Buscar por nombre, dirección o ubigeo"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}

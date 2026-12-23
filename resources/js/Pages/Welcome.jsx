@@ -1,149 +1,50 @@
-import React, { useState, useEffect } from 'react';
-import { Link } from '@inertiajs/react';
-import { motion } from 'framer-motion';
-import { ChefHat, Utensils, Clock, Star, ArrowRight } from 'lucide-react';
+import React from 'react';
+import { Head, Link } from '@inertiajs/react';
+import { ArrowRight, Barcode, Boxes, Store, Wallet } from 'lucide-react';
 
-const WelcomePage = () => {
-  const [activeFeature, setActiveFeature] = useState(0);
-  
-  const features = [
-    {
-      icon: <ChefHat className="w-12 h-12" />,
-      title: "Múltiples Restaurantes",
-      description: "Gestiona varios restaurantes desde una única plataforma integrada"
-    },
-    {
-      icon: <Utensils className="w-12 h-12" />,
-      title: "Menú Digital",
-      description: "Actualiza los menús en tiempo real y sincroniza entre locales"
-    },
-    {
-      icon: <Clock className="w-12 h-12" />,
-      title: "Tiempo Real",
-      description: "Seguimiento de pedidos y gestión de mesas en tiempo real"
-    }
-  ];
+const FUNCIONES = [
+    { icono: Barcode, titulo: 'Ventas al instante', texto: 'Productos a la vista, lector de código de barras y cobro en segundos.' },
+    { icono: Wallet, titulo: 'Control de caja', texto: 'Apertura con monto inicial, ingresos, retiros y cierre con conteo.' },
+    { icono: Boxes, titulo: 'Inventario y compras', texto: 'El stock se mueve con cada venta y con cada compra.' },
+    { icono: Store, titulo: 'Varias empresas y locales', texto: 'Cada negocio con sus productos, precios, cajas y usuarios.' },
+];
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setActiveFeature((prev) => (prev + 1) % features.length);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, []);
+export default function Welcome() {
+    return (
+        <div className="min-h-screen bg-white text-slate-950">
+            <Head title="Punto de venta" />
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-orange-50 to-red-100">
-      {/* Hero Section */}
-      <div className="relative overflow-hidden">
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="container mx-auto px-6 pt-32 pb-24 text-center"
-        >
-          <motion.h1 
-            className="text-6xl font-bold text-gray-900 mb-8"
-            initial={{ scale: 0.9 }}
-            animate={{ scale: 1 }}
-            transition={{ duration: 0.5 }}
-          >
-            POS-M
-            <span className="text-orange-600"> Punto de Venta</span>
-          </motion.h1>
-          <motion.p 
-            className="text-xl text-gray-600 mb-12 max-w-2xl mx-auto"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.2 }}
-          >
-            La solución integral para la gestión de múltiples puntos de venta en una sola plataforma
-          </motion.p>
-          
-          <motion.div 
-            className="flex justify-center gap-6"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.4 }}
-          >
-            <Link
-              href="/register"
-              className="bg-orange-600 text-white px-8 py-3 rounded-lg font-semibold hover:bg-orange-700 transition-colors flex items-center gap-2"
-            >
-              Comenzar ahora
-              <ArrowRight className="w-5 h-5" />
-            </Link>
-            <Link
-              href="/login"
-              className="bg-white text-orange-600 px-8 py-3 rounded-lg font-semibold hover:bg-orange-50 transition-colors border border-orange-200"
-            >
-              Iniciar sesión
-            </Link>
-          </motion.div>
-        </motion.div>
-      </div>
-
-      {/* Features Section */}
-      <div className="bg-white py-24">
-        <div className="container mx-auto px-6">
-          <div className="grid md:grid-cols-3 gap-12">
-            {features.map((feature, index) => (
-              <motion.div
-                key={index}
-                className={`p-6 rounded-xl ${
-                  activeFeature === index ? 'bg-orange-50' : 'bg-gray-50'
-                } transition-colors duration-300`}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.2 }}
-              >
-                <div className="text-orange-600 mb-4">{feature.icon}</div>
-                <h3 className="text-xl font-semibold mb-2">{feature.title}</h3>
-                <p className="text-gray-600">{feature.description}</p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Stats Section */}
-      <div className="bg-orange-600 text-white py-16">
-        <div className="container mx-auto px-6">
-          <div className="grid md:grid-cols-3 gap-8 text-center">
-            <motion.div
-              initial={{ opacity: 0 }}
-              whileInView={{ opacity: 1 }}
-              viewport={{ once: true }}
-            >
-              <div className="text-4xl font-bold mb-2">500+</div>
-              <div className="text-orange-200">Restaurantes</div>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0 }}
-              whileInView={{ opacity: 1 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.2 }}
-            >
-              <div className="text-4xl font-bold mb-2">50k+</div>
-              <div className="text-orange-200">Pedidos Diarios</div>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0 }}
-              whileInView={{ opacity: 1 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.4 }}
-            >
-              <div className="text-4xl font-bold mb-2">4.9</div>
-              <div className="text-orange-200">
-                <div className="flex justify-center items-center gap-1">
-                  Calificación
-                  <Star className="w-4 h-4 fill-current" />
+            <section className="bg-slate-950 text-white">
+                <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
+                    <span className="text-lg font-bold tracking-tight">POS.M</span>
+                    <Link href="/login" className="rounded-lg px-4 py-2.5 text-[15px] font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white">
+                        Iniciar sesión
+                    </Link>
+                </header>
+                <div className="mx-auto max-w-6xl px-6 pb-24 pt-20">
+                    <h1 className="max-w-3xl text-balance text-4xl font-bold leading-tight tracking-tight sm:text-6xl">
+                        El punto de venta para cualquier negocio
+                    </h1>
+                    <p className="mt-6 max-w-xl text-lg text-slate-300">
+                        Vende, controla tu caja y conoce tu stock desde un solo lugar. Para tiendas, minimarkets, ferreterías, farmacias y más.
+                    </p>
+                    <Link href="/register" className="mt-10 inline-flex items-center gap-2 rounded-lg bg-marca-600 px-7 py-3.5 font-semibold text-white transition-colors hover:bg-marca-500">
+                        Comenzar ahora <ArrowRight className="h-5 w-5" />
+                    </Link>
                 </div>
-              </div>
-            </motion.div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
+            </section>
 
-export default WelcomePage;
+            <section className="mx-auto grid max-w-6xl gap-x-12 gap-y-12 px-6 py-20 sm:grid-cols-2">
+                {FUNCIONES.map(({ icono: Icono, titulo, texto }) => (
+                    <div key={titulo} className="flex gap-5">
+                        <Icono className="h-8 w-8 shrink-0 text-marca-600" strokeWidth={1.75} aria-hidden="true" />
+                        <div>
+                            <h2 className="text-xl font-semibold">{titulo}</h2>
+                            <p className="mt-1.5 text-base text-slate-600">{texto}</p>
+                        </div>
+                    </div>
+                ))}
+            </section>
+        </div>
+    );
+}

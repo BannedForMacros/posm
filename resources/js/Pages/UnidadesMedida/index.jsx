@@ -15,7 +15,7 @@ import { cargarUnidades, erroresDeServidor } from '@/Pages/ArticuloManage/utils/
 const input =
   'mt-1 block w-full h-10 rounded-lg border px-3 text-gray-900 placeholder:text-gray-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-2';
 const clase = (err, extra = '') =>
-  `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-orange-500 focus:ring-orange-500/40'} ${extra}`;
+  `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-marca-500 focus:ring-marca-500/40'} ${extra}`;
 
 const VACIO = { unidad: '', siglasunat: 'NIU', abreviatura: '', estado: true };
 
@@ -117,7 +117,7 @@ const UnidadModal = ({ isOpen, unidad, codigosSunat, onClose, onGuardado }) => {
           <label className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2.5">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-gray-300 text-orange-600 focus:ring-orange-500"
+              className="h-4 w-4 rounded border-gray-300 text-marca-600 focus:ring-marca-500"
               checked={Boolean(valores.estado)}
               onChange={(e) => cambiar('estado', e.target.checked)}
             />
@@ -211,7 +211,7 @@ const UnidadesMedida = () => {
       sortable: true,
       width: '120px',
       cell: (r) => (
-        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${r.propia ? 'bg-orange-50 text-orange-700' : 'bg-gray-100 text-gray-600'}`}>
+        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${r.propia ? 'bg-marca-50 text-marca-700' : 'bg-gray-100 text-gray-600'}`}>
           {!r.propia && <Lock className="h-3 w-3" />}
           {r.propia ? 'Propia' : 'Sistema'}
         </span>
@@ -257,7 +257,7 @@ const UnidadesMedida = () => {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <input
                 type="search"
-                className="h-10 w-full rounded-lg border border-gray-300 pl-9 pr-3 text-sm focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/40 sm:w-72"
+                className="h-10 w-full rounded-lg border border-gray-300 pl-9 pr-3 text-sm focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/40 sm:w-72"
                 placeholder="Buscar por nombre o código"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}

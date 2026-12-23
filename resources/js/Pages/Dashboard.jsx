@@ -76,8 +76,8 @@ function TopArticulosChart({ data }) {
       {
         label: 'Cantidad Vendida',
         data: sorted.map(item => parseFloat(item.CantidadVendida) || 0),
-        backgroundColor: 'rgba(255,99,132,0.5)',
-        borderColor: 'rgba(255,99,132,1)',
+        backgroundColor: 'rgba(31,90,224,0.85)',
+        borderColor: '#1a49bd',
         borderWidth: 1
       }
     ]
@@ -120,8 +120,8 @@ function VentasPorSucursalChart({ data }) {
       {
         label: 'MontoTotal',
         data: sorted.map(item => parseFloat(item.MontoTotal) || 0),
-        backgroundColor: 'rgba(153,102,255,0.5)',
-        borderColor: 'rgba(153,102,255,1)',
+        backgroundColor: 'rgba(31,90,224,0.85)',
+        borderColor: '#1a49bd',
         borderWidth: 1
       }
     ]
@@ -219,8 +219,8 @@ export default function Dashboard() {
       {
         label: 'Ventas por Día',
         data: ventasPorDia.map(item => parseFloat(item.MontoTotal) || 0),
-        backgroundColor: 'rgba(75,192,192,0.5)',
-        borderColor: 'rgba(75,192,192,1)',
+        backgroundColor: 'rgba(31,90,224,0.85)',
+        borderColor: '#1a49bd',
         borderWidth: 1
       }
     ]
@@ -244,7 +244,7 @@ export default function Dashboard() {
         label: 'Forma de Pago',
         data: ventasPorFormaPago.map(item => parseFloat(item.MontoTotal) || 0),
         backgroundColor: [
-          '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF', '#FF9F40'
+          '#1f5ae0', '#0f172a', '#93bbfd', '#64748b', '#1b3f98', '#cbd5e1'
         ]
       }
     ]
@@ -320,7 +320,7 @@ export default function Dashboard() {
         {/* Cargando / Error */}
         {loading ? (
           <div className="flex justify-center items-center h-64">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-marca-500"></div>
           </div>
         ) : error ? (
           <div className="text-red-500">Error: {error}</div>
@@ -332,25 +332,25 @@ export default function Dashboard() {
                 title="Total Ventas"
                 value={`S/ ${stats.total_ventas?.toFixed(2) ?? '0.00'}`}
                 icon={CurrencyDollarIcon}
-                color="bg-blue-500"
+                color="bg-marca-600"
               />
               <StatCard
                 title="Transacciones"
                 value={stats.total_transacciones ?? 0}
                 icon={DocumentTextIcon}
-                color="bg-green-500"
+                color="bg-slate-950"
               />
               <StatCard
                 title="Promedio por Venta"
                 value={`S/ ${stats.promedio_venta?.toFixed(2) ?? '0.00'}`}
                 icon={ChartBarIcon}
-                color="bg-yellow-500"
+                color="bg-slate-500"
               />
               <StatCard
                 title="Clientes Únicos"
                 value={stats.clientes_unicos ?? 0}
                 icon={UserGroupIcon}
-                color="bg-purple-500"
+                color="bg-marca-800"
               />
             </div>
 

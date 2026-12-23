@@ -36,7 +36,7 @@ export const EditModal = ({ isOpen, onClose, almacen, onSubmit }) => {
           Nombre
           <input
             type="text"
-            className="mt-1 block w-full border p-2 rounded focus:ring-2 focus:ring-orange-500"
+            className="mt-1 block w-full border p-2 rounded focus:ring-2 focus:ring-marca-500"
             value={formData.nombre}
             onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
             required
@@ -47,7 +47,7 @@ export const EditModal = ({ isOpen, onClose, almacen, onSubmit }) => {
           Ubicación
           <input
             type="text"
-            className="mt-1 block w-full border p-2 rounded focus:ring-2 focus:ring-orange-500"
+            className="mt-1 block w-full border p-2 rounded focus:ring-2 focus:ring-marca-500"
             value={formData.ubicacion}
             onChange={(e) => setFormData({ ...formData, ubicacion: e.target.value })}
             required
@@ -64,9 +64,9 @@ export const EditModal = ({ isOpen, onClose, almacen, onSubmit }) => {
           />
           <button
             onClick={handleActualizar}
-            className="px-5 py-2 bg-orange-600 text-white rounded-md 
-                     hover:bg-orange-700 transition-colors font-medium
-                     focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2"
+            className="px-5 py-2 bg-marca-600 text-white rounded-md 
+                     hover:bg-marca-700 transition-colors font-medium
+                     focus:outline-none focus:ring-2 focus:ring-marca-500 focus:ring-offset-2"
           >
             Guardar Cambios
           </button>

@@ -80,7 +80,7 @@ export default function AdminLayout({ title = 'Administración', children }) {
       >
         <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
           <Link href="/admin" className="flex min-w-0 items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-orange-600 font-bold text-white shadow-lg shadow-orange-950/30">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-marca-600 font-bold text-white shadow-lg shadow-marca-950/30">
               P
             </span>
             <span className={cn('min-w-0', collapsed && 'lg:hidden')}>
@@ -134,7 +134,7 @@ export default function AdminLayout({ title = 'Administración', children }) {
                 className={cn(
                   'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
                   active
-                    ? 'bg-orange-600 text-white shadow-lg shadow-orange-950/20'
+                    ? 'bg-marca-600 text-white shadow-lg shadow-marca-950/20'
                     : 'text-slate-400 hover:bg-white/5 hover:text-white',
                   collapsed && 'lg:justify-center lg:px-2',
                 )}
@@ -199,7 +199,7 @@ export default function AdminLayout({ title = 'Administración', children }) {
               collapsed && 'lg:justify-center lg:px-2',
             )}
           >
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-orange-500/15 text-xs font-semibold text-orange-300">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-marca-500/15 text-xs font-semibold text-marca-300">
               {initials}
             </span>
             <div className={cn('min-w-0 flex-1', collapsed && 'lg:hidden')}>
@@ -250,7 +250,7 @@ export default function AdminLayout({ title = 'Administración', children }) {
             <div className="flex items-center gap-2">
               {empresaActual && (
                 <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 sm:flex">
-                  <Building2 size={14} className="text-orange-500" />
+                  <Building2 size={14} className="text-marca-500" />
                   <span className="max-w-[160px] truncate font-medium">{empresaActual.nombre}</span>
                   <button
                     type="button"

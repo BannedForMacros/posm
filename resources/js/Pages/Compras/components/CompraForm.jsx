@@ -2,18 +2,18 @@
 // Al editar solo cambian la fecha y las líneas: es lo único que guarda el servidor (sp_actualizarFacturacion).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight, Truck } from 'lucide-react';
-import { Aviso, AvisoError, Boton, Campo, Modal, TextoError, claseInput, confirmar, foco, toast } from '@/Components/kit';
+import { Aviso, AvisoError, Boton, Campo, Interruptor, Modal, TextoError, claseInput, confirmar, foco, toast } from '@/Components/kit';
 import { cn } from '@/lib/utils';
 import { pedir } from '@/Pages/Caja/utils/caja';
 import { formatoCantidad, formatoSoles } from '@/Pages/Ventas/utils/venta';
 import { useCatalogo, useLista } from '../hooks/useCompras';
-import { comprobante, totales } from '../utils';
+import { NOTA_CREDITO, comprobante, conPermisoDeStock, totales } from '../utils';
 import BuscarArticulo from './BuscarArticulo';
 import BuscarProveedor from './BuscarProveedor';
 import LineasCompra from './LineasCompra';
 import { plural } from './Lista';
 
-const VACIA = { tipo_documento: '', fecha: '', num_serie: '', num_documento: '', proveedor: null, almacen_id: '' };
+const VACIA = { tipo_documento: '', fecha: '', num_serie: '', num_documento: '', proveedor: null, almacen_id: '', con_mercaderia: true };
 let serie = 0;
 const nuevaLinea = (l) => ({ clave: ++serie, ...l });
 const texto = (n) => String(Number(n));
@@ -128,6 +128,9 @@ const CompraForm = ({ abierto, compra = null, onCerrar, onGuardada }) => {
   }, [ventana, campos]);
 
   const suma = totales(lineas);
+  const esNota = Number(editando ? compra.tipo_documento : v.tipo_documento) === NOTA_CREDITO;
+  // Solo una nota de crédito puede no mover mercadería: a veces el proveedor devuelve dinero, no productos.
+  const mueveStock = editando ? Boolean(compra.mueve_stock) : !esNota || v.con_mercaderia;
 
   const revisar = () => {
     const e = {};
@@ -160,13 +163,14 @@ const CompraForm = ({ abierto, compra = null, onCerrar, onGuardada }) => {
     const detalles = lineas.map((l) => ({ cod_articulo: l.cod_articulo, cantidad: l.cantidad, precio_unitario: l.precio_unitario }));
     const valor_compra = suma.total.toFixed(2);
     setGuardando(true);
-    const r = editando
-      ? await pedir(`/api/facturacion/${compra.id}`, { metodo: 'PUT', cuerpo: { fecha: v.fecha, valor_compra, detalles } })
-      : await pedir('/api/facturacion', {
+    const r = await conPermisoDeStock((permitir_negativo) => (editando
+      ? pedir(`/api/facturacion/${compra.id}`, { metodo: 'PUT', cuerpo: { fecha: v.fecha, valor_compra, detalles, permitir_negativo } })
+      : pedir('/api/facturacion', {
         metodo: 'POST',
-        cuerpo: { tipo_documento: v.tipo_documento, fecha: v.fecha, num_serie: v.num_serie.trim(), num_documento: v.num_documento.trim(), cod_proveedor: v.proveedor.id, valor_compra, detalles, generar_almacen: true, almacen_id: Number(v.almacen_id) },
-      });
+        cuerpo: { tipo_documento: v.tipo_documento, fecha: v.fecha, num_serie: v.num_serie.trim(), num_documento: v.num_documento.trim(), cod_proveedor: v.proveedor.id, valor_compra, detalles, generar_almacen: mueveStock, almacen_id: Number(v.almacen_id), permitir_negativo },
+      })), { confirmar: 'Guardar igual' });
     setGuardando(false);
+    if (!r) return;
     if (!r.ok) {
       // Los errores del servidor sobre las líneas llegan como "detalles.0.cantidad".
       const propios = Object.fromEntries(Object.entries(r.errores).filter(([k]) => k in VACIA));
@@ -234,7 +238,7 @@ const CompraForm = ({ abierto, compra = null, onCerrar, onGuardada }) => {
               <Campo etiqueta="Fecha del comprobante" error={errores.fecha}>
                 <input type="date" value={v.fecha} aria-invalid={Boolean(errores.fecha)} className={claseInput(errores.fecha)} onChange={(e) => poner('fecha', e.target.value)} />
               </Campo>
-              <Campo etiqueta="Ingresa al almacén" error={errores.almacen_id}>
+              <Campo etiqueta={esNota ? 'Sale del almacén' : 'Ingresa al almacén'} error={errores.almacen_id}>
                 <select value={v.almacen_id} aria-invalid={Boolean(errores.almacen_id)} className={claseInput(errores.almacen_id, 'pr-9')} onChange={(e) => poner('almacen_id', e.target.value)}>
                   <option value="">Elige un almacén</option>
                   {almacenes.datos.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
@@ -285,11 +289,14 @@ const CompraForm = ({ abierto, compra = null, onCerrar, onGuardada }) => {
                 <dd className="mt-0.5 break-words text-right text-[32px] font-bold leading-tight tracking-tight text-slate-950" aria-live="polite">{formatoSoles(suma.total)}</dd>
               </div>
             </dl>
-            {!editando && nombreAlmacen && suma.unidades > 0 && <p className="mt-3 border-t border-slate-300 pt-3 text-sm text-slate-700">Al registrar, {suma.unidades === 1 ? 'entra' : 'entran'} <strong className="font-semibold text-slate-950">{plural(suma.unidades, 'unidad', 'unidades')}</strong> al stock de {nombreAlmacen}.</p>}
+            {!editando && mueveStock && nombreAlmacen && suma.unidades > 0 && <p className="mt-3 border-t border-slate-300 pt-3 text-sm text-slate-700">Al registrar, {esNota ? (suma.unidades === 1 ? 'sale' : 'salen') : suma.unidades === 1 ? 'entra' : 'entran'} <strong className="font-semibold text-slate-950">{plural(suma.unidades, 'unidad', 'unidades')}</strong> {esNota ? 'del' : 'al'} stock de {nombreAlmacen}.</p>}
           </aside>
         </div>
 
-        {editando && <Aviso tono="alerta">El stock que ya ingresó no se mueve al editar. Si cambias cantidades, corrígelo también en el inventario.</Aviso>}
+        {!editando && esNota && (
+          <Interruptor activo={v.con_mercaderia} onCambio={(si) => poner('con_mercaderia', si)} etiqueta="Devolviste mercadería al proveedor" ayuda={v.con_mercaderia ? 'Lo que anotes sale del stock.' : 'Es solo un descuento o dinero a favor: el stock no cambia.'} className="rounded-tarjeta border border-slate-200 p-4" />
+        )}
+        {editando && !cargandoLineas && <Aviso>{mueveStock ? 'Si cambias cantidades, el stock se corrige solo y la diferencia queda anotada en el kardex.' : 'Esta compra no movió stock: cambiar cantidades no toca el inventario.'}</Aviso>}
       </div>
 
       <BuscarProveedor abierto={ventana === 'proveedor'} onCerrar={() => setVentana(null)} onElegir={(p) => { poner('proveedor', p); setVentana(null); }} />

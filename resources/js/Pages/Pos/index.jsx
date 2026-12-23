@@ -6,6 +6,7 @@ import { Printer, RefreshCw, TriangleAlert } from 'lucide-react';
 import AperturaCaja from '@/Pages/Caja/components/AperturaCaja';
 import CierreModal from '@/Pages/Caja/components/CierreModal';
 import MovimientoModal from '@/Pages/Caja/components/MovimientoModal';
+import { quedoAbierto } from '@/Pages/Caja/utils/caja';
 import Aviso from './components/Aviso';
 import BarraSuperior from './components/BarraSuperior';
 import Carrito from './components/Carrito';
@@ -20,6 +21,7 @@ import GuardadasDialogo from './components/GuardadasDialogo';
 import GuardarDialogo from './components/GuardarDialogo';
 import LineaDialogo from './components/LineaDialogo';
 import PinDialogo from './components/PinDialogo';
+import TurnoViejo from './components/TurnoViejo';
 import useCarrito from './hooks/useCarrito';
 import useCatalogo from './hooks/useCatalogo';
 import useEnEspera from './hooks/useEnEspera';
@@ -95,6 +97,8 @@ export default function Pos() {
   const caja = config?.caja;
   const turnoId = config ? config.turno?.id ?? null : undefined;
   const venderSinStock = Boolean(caja?.vender_sin_stock);
+  const [sigueCon, setSigueCon] = useState(null); // turno de otro día con el que se eligió seguir
+  const turnoViejo = Boolean(turnoId) && sigueCon !== turnoId && quedoAbierto(config.turno.abierto_en);
   const { catalogo, masVendidos, error: errorCatalogo, recargar, descontar } = useCatalogo({
     turnoId, almacenId: caja?.almacen?.id, listaId: caja?.lista_precios?.id,
   });
@@ -470,7 +474,7 @@ export default function Pos() {
 
   const tomarLectura = useTecladoGlobal({
     activo: Boolean(turnoId),
-    bloqueado: Boolean(dialogo),
+    bloqueado: Boolean(dialogo) || turnoViejo,
     busquedaRef,
     acciones: {
       F2: () => { setCarritoAbierto(false); busquedaRef.current?.focus(); busquedaRef.current?.select(); },
@@ -578,9 +582,7 @@ export default function Pos() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <Head title="Punto de venta">
-        <link head-key="figtree-negrita" rel="stylesheet" href="https://fonts.bunny.net/css?family=figtree:700,800&display=swap" />
-      </Head>
+      <Head title="Punto de venta" />
       <div className="flex h-screen h-[100dvh] flex-col overflow-hidden bg-slate-100 text-base text-slate-950">
         <BarraSuperior
           empresa={empresaActual?.nombre || empresaActual?.razon_social || 'Punto de venta'}
@@ -667,6 +669,9 @@ export default function Pos() {
           })}
           onCerrar={cerrarDialogo}
         />
+      )}
+      {turnoViejo && !dialogo && (
+        <TurnoViejo abiertoEn={config.turno.abierto_en} onSeguir={() => setSigueCon(turnoId)} onCerrarTurno={() => { setSigueCon(turnoId); pedirCierre(); }} />
       )}
       {permiso.pedido && <PinDialogo {...permiso.pedido} />}
       <MovimientoModal

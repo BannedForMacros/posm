@@ -2,9 +2,9 @@
 import React from 'react';
 import { ArrowLeftRight, LockKeyhole, Printer, ReceiptText, RefreshCw, ScanBarcode } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Boton, Insignia, Tarjeta, Vacio } from '@/Components/kit';
+import { Aviso, Boton, Insignia, Tarjeta, Vacio } from '@/Components/kit';
 import { formatoSoles } from '@/Pages/Ventas/utils/venta';
-import { cuando, hace, imprimirTurno } from '../utils/caja';
+import { cuando, hace, imprimirTurno, quedoAbierto } from '../utils/caja';
 import { Cobranzas, FormasPago, Movimientos } from './DetalleTurno';
 
 const Linea = ({ nombre, valor, signo }) => (
@@ -22,6 +22,11 @@ const TurnoActual = ({ turno, actualizando, onActualizar, onMover, onCerrar }) =
 
   return (
     <div className="space-y-5">
+      {quedoAbierto(turno.abierto_en) && (
+        <Aviso tono="alerta" acciones={<Boton tamano="sm" onClick={onCerrar}>Cerrar ese turno</Boton>}>
+          <strong className="font-semibold">Este turno quedó abierto desde otro día.</strong> Ciérralo para abrir el de hoy con tu monto inicial.
+        </Aviso>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
           <Insignia tono="bien">Abierta</Insignia>

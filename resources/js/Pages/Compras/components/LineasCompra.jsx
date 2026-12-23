@@ -4,7 +4,7 @@ import { PackagePlus, Plus, Trash2 } from 'lucide-react';
 import { Boton, BotonIcono, Esqueleto, Vacio, claseInput, foco } from '@/Components/kit';
 import { cn } from '@/lib/utils';
 import { codigoVisible } from '@/Pages/ArticuloManage/utils/articulo';
-import { formatoSoles, limpiarPrecio } from '@/Pages/Ventas/utils/venta';
+import { formatoSoles, limpiarCantidad, limpiarPrecio } from '@/Pages/Ventas/utils/venta';
 import { subtotal } from '../utils';
 import { FotoArticulo } from './Lista';
 
@@ -55,7 +55,7 @@ const LineasCompra = ({ lineas, porCodigo, cargando, errores, registrar, onCambi
                 <span className="text-sm text-slate-600 sm:sr-only">Cantidad</span>
                 <input ref={registrar(`cantidad-${l.clave}`)} type="text" inputMode="decimal" autoComplete="off" value={l.cantidad} aria-invalid={Boolean(mal.cantidad)} aria-label={`Cantidad de ${nombre}`}
                   className={claseInput(mal.cantidad, 'mt-1 text-right tabular-nums sm:mt-0')} onFocus={(e) => e.target.select()}
-                  onChange={(e) => onCambiar(i, 'cantidad', limpiarPrecio(e.target.value))} onKeyDown={(e) => enter(e, () => registrar.enfocar(`precio-${l.clave}`))} />
+                  onChange={(e) => onCambiar(i, 'cantidad', limpiarCantidad(e.target.value))} onKeyDown={(e) => enter(e, () => registrar.enfocar(`precio-${l.clave}`))} />
               </label>
               <label className="min-w-0">
                 <span className="text-sm text-slate-600 sm:sr-only">Costo unitario</span>

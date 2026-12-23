@@ -22,6 +22,7 @@ class WarehouseDocument extends Model
         'user_id',
         'operacion_id',    // Por ejemplo, ID=1 => Compra, ID=2 => Venta, etc.
         'tipo_movimiento', // 'INGRESO', 'SALIDA', 'TRANSFERENCIA', etc.
+        'referencia',      // Comprobante del que viene: "Boleta B001-3"
         'fecha',
         'estado',
         'created_at',

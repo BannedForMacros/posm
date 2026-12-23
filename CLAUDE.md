@@ -58,6 +58,18 @@ mientras que el POS de escritorio sigue sobre la base **MySQL** remota (ver secc
 - En ventanas del kit, el campo inicial lleva `data-autofocus` (no `autoFocus`).
 - Mensajes de Laravel en español: `lang/es`. Portada pública: `Pages/Welcome.jsx` y `Pages/Landing`.
 
+## Kardex y stock (dic 2026)
+
+- Regla: `inventario.stock` = `inventario_inicial.stock_inicial` + INGRESOS − SALIDAS de `warehouse_document(_detail)`.
+  Quien cambie stock deja su documento en la misma transacción. Úsalo desde `App\Services\Kardex::mover`.
+- La historia no se reescribe: editar, eliminar o cambiar una línea de una compra llama a `Kardex::sincronizarCompra`, que
+  compara lo ya movido con lo que la compra dice ahora y registra solo la diferencia ("Corrección de compra", "Compra eliminada").
+- Nota de crédito de proveedor (`tipo_documento` 5) SACA stock. Compra sin `generar_almacen`: nunca mueve stock.
+- Si quedaría en negativo responde 422 con `errors.stock_negativo`; se repite con `permitir_negativo: true` si la persona acepta.
+- Bloqueo: compra → inventario, TODOS los artículos en orden ascendente (bloquear solo los que bajan causaba deadlocks).
+- Lectura: `GET /api/kardex` (saldo tras cada movimiento, por fechas y paginado). `cuadra: false` = cambios antiguos sin documento.
+- Los SP `sp_*facturacion` y `sp_registrarstockinicial` ya no se usan desde PHP; el segundo contaba doble un inicial inactivo.
+
 ## Caja y punto de venta (dic 2026)
 
 - **POS** en `/pos` (`resources/js/Pages/Pos`), a pantalla completa. Reemplaza al modal "Crear venta".
@@ -223,8 +235,6 @@ El entorno de desarrollo local se migró de MySQL/XAMPP a **PostgreSQL 17**. Qu�
   tienen un bug (guardan el descuento en el campo del neto) y `sp_crearInventario`/
   `sp_actualizarInventario` referencian columnas inexistentes. No se tocaron porque los consume
   el sistema externo.
-- **Doble fuente de stock**: el stock inicial vive en `inventario_inicial` y el stock operativo en
-  `inventario`. Son tablas paralelas que pueden descuadrarse — revisar diseño si se reporta.
 - **Roles básicos**: existen `admin`/`operador` por empresa y `is_superadmin`, pero todavía no hay
   permisos granulares por módulo: cualquier usuario con empresa activa puede modificar catálogos
   globales compartidos (operaciones SUNAT, tipos de documento).

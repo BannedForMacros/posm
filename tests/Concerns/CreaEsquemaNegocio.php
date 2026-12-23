@@ -205,6 +205,7 @@ trait CreaEsquemaNegocio
             $t->unsignedBigInteger('user_id')->nullable();
             $t->unsignedBigInteger('operacion_id');
             $t->string('tipo_movimiento', 20);
+            $t->string('referencia', 120)->nullable();
             $t->timestamp('fecha');
             $t->smallInteger('estado');
             $t->timestamps();

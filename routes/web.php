@@ -143,6 +143,7 @@ Route::prefix('api/dashboard')->group(function () {
         });
         // RUTA /api/warehouse-movements
         Route::get('/warehouse-movements', [WarehouseDocumentDetailController::class, 'movementsIndex']);
+        Route::get('/kardex', [WarehouseDocumentDetailController::class, 'kardex'])->name('api.kardex');
     });
     
 

@@ -464,7 +464,7 @@ final class ReversoVenta
             $ahora = now();
             $doc = WarehouseDocument::create([
                 'ruc' => $ruc, 'almacen_id' => $almacen, 'user_id' => $user->id, 'operacion_id' => self::operacion(),
-                'tipo_movimiento' => 'INGRESO', 'fecha' => $ahora, 'estado' => 1, 'created_at' => $ahora, 'updated_at' => $ahora,
+                'tipo_movimiento' => 'INGRESO', 'referencia' => TipoComprobante::nombre(trim($venta->COD_DOCUMENTO)).' '.self::referencia($venta), 'fecha' => $ahora, 'estado' => 1, 'created_at' => $ahora, 'updated_at' => $ahora,
             ]);
             foreach ($validas as [$linea, $cantidad]) {
                 WarehouseDocumentDetail::create([

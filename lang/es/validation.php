@@ -113,5 +113,7 @@ return [
         'almacen_id' => 'almacén', 'sucursal_id' => 'sucursal', 'proveedor_id' => 'proveedor', 'caja_id' => 'caja', 'serie' => 'serie', 'foto' => 'foto',
         'numero_documento' => 'número de documento', 'limite_credito' => 'límite de crédito', 'monto_apertura' => 'monto de apertura', 'efectivo_contado' => 'efectivo contado',
         'nombrearticulo' => 'nombre del artículo', 'codfamilia' => 'familia', 'codunidad' => 'unidad', 'pin' => 'PIN',
+        'detalles' => 'artículos', 'detalles.*.cod_articulo' => 'artículo', 'detalles.*.cantidad' => 'cantidad', 'detalles.*.precio_unitario' => 'costo',
+        'cod_articulo' => 'artículo', 'cod_proveedor' => 'proveedor', 'tipo_documento' => 'tipo de comprobante', 'num_serie' => 'serie', 'num_documento' => 'número', 'stock_inicial' => 'stock inicial',
     ],
 ];

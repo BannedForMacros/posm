@@ -2,15 +2,15 @@
 
 namespace Tests\Feature\Compras;
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Tests\Concerns\CreaEsquemaCompras;
 use Tests\Concerns\CreaEsquemaNegocio;
 use Tests\TestCase;
 
 class CompraAlmacenTest extends TestCase
 {
+    use CreaEsquemaCompras;
     use CreaEsquemaNegocio;
     use RefreshDatabase;
 
@@ -26,29 +26,7 @@ class CompraAlmacenTest extends TestCase
         parent::setUp();
         $this->crearEsquemaNegocio();
 
-        Schema::create('proveedores', function (Blueprint $t) {
-            $t->id();
-            $t->string('user_ruc', 11);
-            $t->string('ruc', 11);
-            $t->string('razon_social', 200);
-        });
-        Schema::create('tipo_documento', function (Blueprint $t) {
-            $t->id();
-            $t->string('descripcion', 100);
-        });
-        Schema::create('facturacion', function (Blueprint $t) {
-            $t->id();
-            $t->smallInteger('tipo_documento');
-            $t->string('num_serie', 50);
-            $t->string('num_documento', 50);
-            $t->unsignedBigInteger('cod_proveedor');
-            $t->timestamp('fecha');
-            $t->decimal('valor_compra', 18, 2);
-            $t->smallInteger('estado')->default(1);
-            $t->unsignedBigInteger('sucursal_id')->nullable();
-            $t->unsignedBigInteger('almacen_id')->nullable();
-            $t->timestamps();
-        });
+        $this->crearEsquemaCompras();
 
         [, $this->user] = $this->empresaConUsuario(self::RUC);
         $this->almacen = $this->crearAlmacen(self::RUC, 'Central');
@@ -82,7 +60,7 @@ class CompraAlmacenTest extends TestCase
         $this->actingAs($this->user)->postJson('/api/compras', [
             'tipo_documento' => 1, 'num_serie' => 'F001', 'num_documento' => '9', 'cod_proveedor' => $this->proveedor,
             'fecha' => '2026-12-01', 'valor_compra' => 10, 'generar_almacen' => true, 'almacen_id' => $ajeno,
-            'detalles' => [['cod_articulo' => 1, 'cantidad' => 1, 'precio_unitario' => 10]],
+            'detalles' => [['cod_articulo' => $this->crearArticulo(self::RUC), 'cantidad' => 1, 'precio_unitario' => 10]],
         ])->assertUnprocessable()->assertJsonValidationErrors(['almacen_id']);
 
         $this->assertSame(0, DB::table('facturacion')->count());

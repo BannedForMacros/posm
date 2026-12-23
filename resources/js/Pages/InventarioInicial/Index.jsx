@@ -109,7 +109,7 @@ export default function InventarioIndex() {
   };
 
   const cambiarEstado = async (f) => {
-    const fallo = await enviar('/api/inventario-inicial/update-estado', { codarticulo: f.codarticulo, activo: f.activo ? 0 : 1 });
+    const fallo = await enviar('/api/inventario-inicial/update-estado', { codarticulo: f.codarticulo, almacen_id: Number(almacenId), activo: f.activo ? 0 : 1 });
     if (fallo) return toast(fallo, 'error');
     setTodas((l) => l.map((x) => (x.codarticulo === f.codarticulo ? { ...x, activo: f.activo ? 0 : 1 } : x)));
     toast(f.activo ? 'Registro desactivado' : 'Registro activado');

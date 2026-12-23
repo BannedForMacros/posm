@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Almacen;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class InventarioInicialController extends Controller
 {
@@ -40,50 +42,47 @@ class InventarioInicialController extends Controller
     }
 
     /**
-     * POST /api/inventario-inicial/registrar-stock
-     * Body: { sucursal_id, almacen_id, cod_articulo, stock_inicial }
-     * Registra el stock inicial usando un SP (o tu lógica).
+     * POST /api/inventario-inicial/registrar-stock  { almacen_id, cod_articulo, stock_inicial }
+     * Es la primera línea del kardex: se anota una sola vez y suma al stock lo mismo que anota.
      */
     public function registrarStockInicial(Request $request)
     {
-        $user = $request->user();
-        if (!$user) {
-            return response()->json(['error' => 'Usuario no autenticado'], 401);
-        }
-
-        // Validaciones
-        $request->validate([
-            'almacen_id'    => 'required|integer',
-            'cod_articulo'  => 'required|integer',
-            'stock_inicial' => 'required|numeric'
+        $ruc = $request->user()->ruc;
+        $datos = $request->validate([
+            'almacen_id' => 'required|integer', 'cod_articulo' => 'required|integer', 'stock_inicial' => 'required|numeric|min:0|max:9999999|decimal:0,4',
         ]);
+        $this->exigirPropios($ruc, $datos);
+        $clave = ['ruc' => $ruc, 'almacen_id' => $datos['almacen_id'], 'cod_articulo' => $datos['cod_articulo']];
+        $cantidad = round((float) $datos['stock_inicial'], 4);
 
-        try {
-            // Llamada a tu SP para registrar/actualizar stock inicial
-            $result = DB::select('SELECT * FROM sp_registrarStockInicial(?, ?, ?, ?)', [
-                $user->ruc,
-                $request->almacen_id,
-                $request->cod_articulo,
-                $request->stock_inicial
-            ]);
-
-            // Si el SP retorna algún error en 'error_message'
-            if (!empty($result) && isset($result[0]->error_message)) {
-                return response()->json([
-                    'error' => true,
-                    'message' => $result[0]->error_message
-                ], 422);
+        DB::transaction(function () use ($clave, $cantidad) {
+            DB::table('articulos')->where('codarticulo', $clave['cod_articulo'])->lockForUpdate()->first(); // dos clics a la vez van en fila
+            $actual = DB::table('inventario_inicial')->where($clave)->orderBy('id')->first();
+            // Aunque esté inactivo, ese stock ya se sumó: anotarlo otra vez lo contaría doble.
+            if ($actual && (float) $actual->stock_inicial != 0.0) {
+                throw ValidationException::withMessages(['stock_inicial' => 'Este artículo ya tiene su stock inicial en ese almacén.']);
             }
+            $actual
+                ? DB::table('inventario_inicial')->where('id', $actual->id)->update(['stock_inicial' => $cantidad, 'activo' => 1, 'updated_at' => now()])
+                : DB::table('inventario_inicial')->insert([...$clave, 'stock_inicial' => $cantidad, 'activo' => 1, 'created_at' => now(), 'updated_at' => now()]);
+            DB::statement(
+                'INSERT INTO inventario (ruc, almacen_id, cod_articulo, stock, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+                 ON CONFLICT (ruc, almacen_id, cod_articulo) DO UPDATE SET stock = inventario.stock + excluded.stock, updated_at = excluded.updated_at',
+                [$clave['ruc'], $clave['almacen_id'], $clave['cod_articulo'], $cantidad, now(), now()]
+            );
+        });
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Stock inicial registrado/actualizado correctamente'
-            ], 200);
-        } catch (\Exception $e) {
-            return response()->json([
-                'error'   => 'Error al registrar stock inicial',
-                'message' => $e->getMessage()
-            ], 500);
+        return response()->json(['success' => true, 'message' => 'Stock inicial registrado']);
+    }
+
+    /** El artículo y el almacén tienen que ser de la empresa activa. */
+    private function exigirPropios(string $ruc, array $datos): void
+    {
+        if (! Almacen::deEmpresa($ruc)->firstWhere('id', (int) $datos['almacen_id'])) {
+            throw ValidationException::withMessages(['almacen_id' => 'El almacén no pertenece a la empresa.']);
+        }
+        if (! DB::table('articulos')->where('ruc', $ruc)->where('codarticulo', $datos['cod_articulo'])->exists()) {
+            throw ValidationException::withMessages(['cod_articulo' => 'El artículo no pertenece a la empresa.']);
         }
     }
 
@@ -161,6 +160,7 @@ class InventarioInicialController extends Controller
             'stock_minimo' => 'nullable|numeric',
             'stock_maximo' => 'nullable|numeric'
         ]);
+        $this->exigirPropios($user->ruc, $request->only('almacen_id', 'cod_articulo'));
 
         try {
             // Convertir '' a NULL si deseas

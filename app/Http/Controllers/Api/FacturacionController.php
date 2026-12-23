@@ -4,12 +4,18 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Almacen;
+use App\Services\Kardex;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class FacturacionController extends Controller
 {
+    /** Si dos operaciones se cruzan, la base cancela una: se repite sola en vez de mostrar un error. */
+    private const INTENTOS = 3;
+
     // GET /api/facturacion
 // En el método index() del controlador
 public function index()
@@ -32,6 +38,7 @@ public function index()
                 'almacen.nombre as almacen_nombre',
                 'sucursal.nombre as sucursal_nombre'
             )
+            ->selectRaw('EXISTS (SELECT 1 FROM warehouse_document w WHERE w.facturacion_id = facturacion.id) AS mueve_stock')
             ->orderBy('facturacion.created_at', 'desc')
             ->get();
             
@@ -48,172 +55,75 @@ public function index()
     // POST /api/facturacion
     public function store(Request $request)
     {
-        // Validaciones
-        $request->validate([
-            'tipo_documento'            => 'required|integer',
+        $user = $request->user();
+        $datos = $request->validate([
+            'tipo_documento' => ['required', 'integer', Rule::exists('tipo_documento', 'id')],
             // En BD son varchar(50): las series reales son alfanuméricas (p.ej. "F001")
-            'num_serie'                 => 'required|string|max:50',
-            'num_documento'             => 'required|string|max:50',
-            'cod_proveedor'             => 'required|integer',
-            'fecha'                     => 'required|date',
-            'valor_compra'              => 'required|numeric',
-            'detalles'                  => 'required|array',
-            'detalles.*.cod_articulo'   => 'required|integer',
-            'detalles.*.cantidad'       => 'required|numeric',
-            'detalles.*.precio_unitario'=> 'required|numeric',
-
-            // Campo opcional para indicar si se generará doc. de almacén
-            'generar_almacen'  => 'boolean',
-            // almacen_id es obligatorio cuando se genera documento de almacén
-            'almacen_id'       => 'required_if:generar_almacen,true|integer',
+            'num_serie' => 'required|string|max:50',
+            'num_documento' => 'required|string|max:50',
+            'cod_proveedor' => ['required', 'integer', Rule::exists('proveedores', 'id')->where('user_ruc', $user->ruc)],
+            'fecha' => 'required|date',
+            'valor_compra' => 'required|numeric|min:0',
+            ...$this->reglasDetalle($user->ruc, 'required'),
+            // Con almacén la compra mueve stock; sin él solo queda anotada.
+            'generar_almacen' => 'boolean',
+            'almacen_id' => 'required_if:generar_almacen,true|nullable|integer',
+            'permitir_negativo' => 'boolean',
         ]);
 
         // El almacén debe ser de la empresa: se guarda en la compra y recibe el stock.
-        $almacen = $request->filled('almacen_id')
-            ? Almacen::deEmpresa(auth()->user()->ruc)->firstWhere('id', (int) $request->almacen_id)
-            : null;
+        $almacen = $request->filled('almacen_id') ? Almacen::deEmpresa($user->ruc)->firstWhere('id', (int) $request->almacen_id) : null;
         if ($request->filled('almacen_id') && ! $almacen) {
-            return response()->json([
-                'message' => 'El almacén no pertenece a la empresa.',
-                'errors' => ['almacen_id' => ['El almacén no pertenece a la empresa.']],
-            ], 422);
+            throw ValidationException::withMessages(['almacen_id' => 'El almacén no pertenece a la empresa.']);
         }
 
         try {
-            DB::beginTransaction();
-
-            // 1) Crear la cabecera Facturación vía SP
-            $result = DB::select("SELECT * FROM sp_crearFacturacion(?, ?, ?, ?, ?, ?)", [
-                $request->tipo_documento,
-                $request->num_serie,
-                $request->num_documento,
-                $request->cod_proveedor,
-                $request->fecha,
-                $request->valor_compra
-            ]);
-            $facturacion_id = $result[0]->id;
-            if ($almacen) {
-                DB::table('facturacion')->where('id', $facturacion_id)->update([
-                    'almacen_id' => $almacen->id,
-                    'sucursal_id' => $almacen->sucursal_id,
+            $id = DB::transaction(function () use ($datos, $user, $almacen, $request) {
+                $id = DB::table('facturacion')->insertGetId([
+                    'tipo_documento' => $datos['tipo_documento'], 'num_serie' => trim($datos['num_serie']), 'num_documento' => trim($datos['num_documento']),
+                    'cod_proveedor' => $datos['cod_proveedor'], 'fecha' => $datos['fecha'], 'valor_compra' => $datos['valor_compra'], 'estado' => 1,
+                    'almacen_id' => $almacen?->id, 'sucursal_id' => $almacen?->sucursal_id, 'created_at' => now(), 'updated_at' => now(),
                 ]);
-            }
-
-            // 2) Crear los detalles vía SP
-            foreach ($request->detalles as $detalle) {
-                DB::statement("SELECT * FROM sp_crearDetalleFacturacion(?, ?, ?, ?)", [
-                    $facturacion_id,
-                    $detalle['cod_articulo'],
-                    $detalle['cantidad'],
-                    $detalle['precio_unitario']
-                ]);
-            }
-
-            // 3) Si se va a generar documento de almacén
-            if ($request->filled('generar_almacen') && $request->generar_almacen == true) {
-                // a) Fijar la operación a ID=1 (por ejemplo, "Compra")
-                $operacionId = 1; 
-
-                // b) Tomar el user logueado
-                $user = auth()->user();
-                // El ruc del usuario (obligatorio: el inventario es por empresa)
-                $rucUsuario = $user->ruc ?? null;
-                if (!$rucUsuario) {
-                    DB::rollBack();
-                    return response()->json([
-                        'error' => 'El usuario no tiene un RUC asignado; no se puede generar el documento de almacén.'
-                    ], 422);
+                $this->guardarDetalles($id, $datos['detalles']);
+                if ($request->boolean('generar_almacen')) {
+                    Kardex::registrarCompra(DB::table('facturacion')->find($id), $user, $request->boolean('permitir_negativo'));
                 }
-                // El ID del usuario (si en tu warehouse_document lo guardas)
-                $userId = $user->id ?? null;
 
-                // c) Almacén destino (validado como requerido cuando generar_almacen=true)
-                $almacenId = $request->almacen_id;
-
-                // d) Crear la cabecera en warehouse_document
-                $wdId = DB::table('warehouse_document')->insertGetId([
-                    'ruc'             => $rucUsuario,
-                    'almacen_id'      => $almacenId,
-                    'facturacion_id'  => $facturacion_id,
-                    'user_id'         => $userId,
-                    'operacion_id'    => $operacionId,
-                    'tipo_movimiento' => 'INGRESO',   // para compras
-                    'fecha'           => Carbon::now(),
-                    'estado'          => 1,
-                    'created_at'      => Carbon::now(),
-                    'updated_at'      => Carbon::now()
-                ]);
-
-                // e) Insertar detalles en warehouse_document_detail y actualizar stock
-                foreach ($request->detalles as $det) {
-                    // Insert en warehouse_document_detail
-                    DB::table('warehouse_document_detail')->insert([
-                        'warehouse_document_id' => $wdId,
-                        'cod_articulo'          => $det['cod_articulo'],
-                        'cantidad'              => $det['cantidad'],
-                        'precio_unitario'       => $det['precio_unitario'],
-                        'costo'                 => 0,  // si usas costo
-                        'estado'                => 1,
-                        'created_at'            => Carbon::now(),
-                        'updated_at'            => Carbon::now()
-                    ]);
-
-                    // Actualizar/crear en inventario
-                    $invent = DB::table('inventario')
-                                ->where('ruc', $rucUsuario)
-                                ->where('almacen_id', $almacenId)
-                                ->where('cod_articulo', $det['cod_articulo'])
-                                ->first();
-
-                    if ($invent) {
-                        // sumar stock
-                        DB::table('inventario')
-                            ->where('id', $invent->id)
-                            ->update([
-                                'stock' => $invent->stock + $det['cantidad'],
-                                'updated_at' => Carbon::now()
-                            ]);
-                    } else {
-                        // no existía => insertar
-                        DB::table('inventario')->insert([
-                            'ruc'          => $rucUsuario,
-                            'almacen_id'   => $almacenId,
-                            'cod_articulo' => $det['cod_articulo'],
-                            'stock'        => $det['cantidad'],
-                            'created_at'   => Carbon::now(),
-                            'updated_at'   => Carbon::now()
-                        ]);
-                    }
-                }
-            }
-
-            DB::commit();
-            return response()->json([
-                'success' => true,
-                'message' => 'Facturación creada correctamente',
-                'id'      => $facturacion_id
-            ]);
-        } catch (\Illuminate\Database\QueryException $e) {
-            DB::rollBack();
-            // 23505 = unique_violation (Postgres): la restricción uq_facturacion
-            // (tipo_documento + num_serie + num_documento + cod_proveedor) ya existe.
-            if ($e->getCode() === '23505') {
-                return response()->json([
-                    'error'   => true,
-                    'message' => 'Ya existe una compra con ese tipo de documento, serie y número para este proveedor.'
-                ], 422);
-            }
-            return response()->json([
-                'error'   => 'Error al crear la facturación',
-                'message' => $e->getMessage()
-            ], 500);
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'error'   => 'Error al crear la facturación',
-                'message' => $e->getMessage()
-            ], 500);
+                return $id;
+            }, self::INTENTOS);
+        } catch (UniqueConstraintViolationException) {
+            return response()->json(['error' => true, 'message' => 'Ya existe una compra con ese tipo de documento, serie y número para este proveedor.'], 422);
         }
+
+        return response()->json(['success' => true, 'message' => 'Compra registrada', 'id' => $id]);
+    }
+
+    private function reglasDetalle(string $ruc, string $presencia): array
+    {
+        return [
+            'detalles' => "{$presencia}|array|min:1|max:500",
+            'detalles.*.cod_articulo' => ['required', 'integer', Rule::exists('articulos', 'codarticulo')->where('ruc', $ruc)],
+            'detalles.*.cantidad' => 'required|numeric|gt:0|max:9999999|decimal:0,4',
+            'detalles.*.precio_unitario' => 'required|numeric|min:0|max:9999999',
+        ];
+    }
+
+    private function guardarDetalles(int $id, array $detalles): void
+    {
+        DB::table('detallefacturacion')->insert(array_map(fn ($d) => [
+            'facturacion_id' => $id, 'cod_articulo' => $d['cod_articulo'], 'cantidad' => $d['cantidad'], 'precio_unitario' => $d['precio_unitario'],
+            'estado' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ], $detalles));
+    }
+
+    /** Bloquea la compra vigente de la empresa: dos personas editándola o eliminándola van en fila. */
+    private function bloquear(int|string $id): object
+    {
+        abort_unless($this->perteneceAlUsuario($id), 404, 'Compra no encontrada.');
+        $compra = DB::table('facturacion')->where('id', $id)->lockForUpdate()->first();
+        abort_unless($compra && (int) $compra->estado === 1, 404, 'Esta compra ya fue eliminada.');
+
+        return $compra;
     }
 
     /**
@@ -264,81 +174,44 @@ public function index()
         }
     }
 
-    // PUT /api/facturacion/{id}
+    /**
+     * PUT /api/facturacion/{id}  { fecha, valor_compra, detalles?, permitir_negativo? }
+     * Si cambian las cantidades, el kardex registra la diferencia.
+     */
     public function update(Request $request, $id)
     {
-        $request->validate([
-            'fecha'        => 'required|date',
-            'valor_compra' => 'required|numeric',
+        $datos = $request->validate([
+            'fecha' => 'required|date',
+            'valor_compra' => 'required|numeric|min:0',
             // Opcional: si no se envían detalles, solo se actualiza la cabecera
-            'detalles'     => 'sometimes|array|min:1'
+            ...$this->reglasDetalle($request->user()->ruc, 'sometimes'),
+            'permitir_negativo' => 'boolean',
         ]);
 
-        try {
-            if (!$this->perteneceAlUsuario($id)) {
-                return response()->json(['error' => 'Facturación no encontrada'], 404);
+        DB::transaction(function () use ($request, $id, $datos) {
+            $compra = $this->bloquear($id);
+            DB::table('facturacion')->where('id', $compra->id)->update(['fecha' => $datos['fecha'], 'valor_compra' => $datos['valor_compra'], 'updated_at' => now()]);
+            if (isset($datos['detalles'])) {
+                DB::table('detallefacturacion')->where('facturacion_id', $compra->id)->where('estado', 1)->update(['estado' => 0, 'updated_at' => now()]);
+                $this->guardarDetalles($compra->id, $datos['detalles']);
+                Kardex::sincronizarCompra($compra->id, $request->user(), $request->boolean('permitir_negativo'));
             }
+        }, self::INTENTOS);
 
-            DB::beginTransaction();
-
-            // Actualizar la cabecera
-            DB::statement("SELECT * FROM sp_actualizarFacturacion(?, ?, ?)", [
-                $id,
-                $request->fecha,
-                $request->valor_compra
-            ]);
-
-            // Si llegan detalles, se reemplazan; si no, solo se actualizó la cabecera
-            if ($request->filled('detalles')) {
-                // Eliminar lógicamente los detalles anteriores
-                $detallesExist = DB::select("SELECT * FROM sp_obtenerDetallesFacturacion(?)", [$id]);
-                foreach ($detallesExist as $detalle) {
-                    DB::statement("SELECT * FROM sp_eliminarDetalleFacturacion(?)", [$detalle->id]);
-                }
-
-                // Insertar los nuevos
-                foreach ($request->detalles as $detalle) {
-                    DB::statement("SELECT * FROM sp_crearDetalleFacturacion(?, ?, ?, ?)", [
-                        $id,
-                        $detalle['cod_articulo'],
-                        $detalle['cantidad'],
-                        $detalle['precio_unitario']
-                    ]);
-                }
-            }
-
-            DB::commit();
-            return response()->json([
-                'success' => true,
-                'message' => 'Facturación actualizada correctamente'
-            ]);
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'error'   => 'Error al actualizar la facturación',
-                'message' => $e->getMessage()
-            ], 500);
-        }
+        return response()->json(['success' => true, 'message' => 'Compra actualizada']);
     }
 
-    // DELETE /api/facturacion/{id}
-    public function destroy($id)
+    // DELETE /api/facturacion/{id}  { permitir_negativo? } — la compra se conserva inactiva y su stock se descuenta.
+    public function destroy(Request $request, $id)
     {
-        try {
-            if (!$this->perteneceAlUsuario($id)) {
-                return response()->json(['error' => 'Facturación no encontrada'], 404);
-            }
-            // Eliminar lógicamente la cabecera
-            DB::statement("SELECT * FROM sp_eliminarFacturacion(?)", [$id]);
-            return response()->json([
-                'success' => true,
-                'message' => 'Facturación eliminada lógicamente'
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'error'   => 'Error al eliminar la facturación',
-                'message' => $e->getMessage()
-            ], 500);
-        }
+        $request->validate(['permitir_negativo' => 'boolean']);
+        $movio = DB::transaction(function () use ($request, $id) {
+            $compra = $this->bloquear($id);
+            DB::table('facturacion')->where('id', $compra->id)->update(['estado' => 0, 'updated_at' => now()]);
+
+            return Kardex::sincronizarCompra($compra->id, $request->user(), $request->boolean('permitir_negativo'));
+        }, self::INTENTOS);
+
+        return response()->json(['success' => true, 'message' => $movio ? 'Compra eliminada y stock corregido' : 'Compra eliminada']);
     }
 }

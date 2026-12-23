@@ -293,6 +293,7 @@ class VentasController extends Controller
                 $doc->user_id = $user->id;
                 $doc->operacion_id = 2; // Venta
                 $doc->tipo_movimiento = 'SALIDA';
+                $doc->referencia = TipoComprobante::nombre($cod)." {$serie}-{$numero}";
                 $doc->fecha = $ahora;
                 $doc->estado = 1;
                 $doc->created_at = $ahora;

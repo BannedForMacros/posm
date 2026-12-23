@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\Kardex;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class DetalleFacturacionController extends Controller
 {
@@ -57,42 +59,35 @@ class DetalleFacturacionController extends Controller
         }
     }
 
+    /** Cambia una línea y corrige el kardex en la misma transacción. */
+    private function cambiar(Request $request, int $compraId, \Closure $cambio)
+    {
+        return DB::transaction(function () use ($request, $compraId, $cambio) {
+            $compra = DB::table('facturacion')->where('id', $compraId)->lockForUpdate()->first();
+            abort_unless($compra && (int) $compra->estado === 1, 404, 'Esta compra ya fue eliminada.');
+            $resultado = $cambio();
+            Kardex::sincronizarCompra($compraId, $request->user(), $request->boolean('permitir_negativo'));
+
+            return $resultado;
+        });
+    }
+
     // POST /api/detalle-facturacion
     public function store(Request $request)
     {
-        $request->validate([
+        $datos = $request->validate([
             'facturacion_id' => 'required|integer',
-            'cod_articulo'   => 'required|integer',
-            'cantidad'       => 'required|numeric',
-            'precio_unitario'=> 'required|numeric'
+            'cod_articulo' => ['required', 'integer', Rule::exists('articulos', 'codarticulo')->where('ruc', $request->user()->ruc)],
+            'cantidad' => 'required|numeric|gt:0|decimal:0,4',
+            'precio_unitario' => 'required|numeric|min:0',
         ]);
+        abort_unless($this->facturacionPerteneceAlUsuario($datos['facturacion_id']), 404, 'Compra no encontrada.');
 
-        if (!$this->facturacionPerteneceAlUsuario($request->facturacion_id)) {
-            return response()->json(['error' => 'Facturación no encontrada'], 404);
-        }
+        $id = $this->cambiar($request, (int) $datos['facturacion_id'], fn () => DB::table('detallefacturacion')->insertGetId([
+            ...$datos, 'estado' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]));
 
-        try {
-            DB::beginTransaction();
-            $result = DB::select("SELECT * FROM sp_crearDetalleFacturacion(?, ?, ?, ?)", [
-                $request->facturacion_id,
-                $request->cod_articulo,
-                $request->cantidad,
-                $request->precio_unitario
-            ]);
-            $id = $result[0]->id;
-            DB::commit();
-            return response()->json([
-                'success' => true,
-                'message' => 'Detalle creado correctamente',
-                'id'      => $id
-            ]);
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'error'   => 'Error al crear detalle',
-                'message' => $e->getMessage()
-            ], 500);
-        }
+        return response()->json(['success' => true, 'message' => 'Detalle creado correctamente', 'id' => $id]);
     }
 
     // GET /api/detalle-facturacion/{id}
@@ -124,54 +119,24 @@ class DetalleFacturacionController extends Controller
     // PUT /api/detalle-facturacion/{id}
     public function update(Request $request, $id)
     {
-        $request->validate([
-            'cantidad'       => 'required|numeric',
-            'precio_unitario'=> 'required|numeric'
-        ]);
+        $datos = $request->validate(['cantidad' => 'required|numeric|gt:0|decimal:0,4', 'precio_unitario' => 'required|numeric|min:0']);
+        abort_unless($this->detallePerteneceAlUsuario($id), 404, 'Detalle no encontrado.');
+        $this->cambiar($request, $this->compraDe($id), fn () => DB::table('detallefacturacion')->where('id', $id)->where('estado', 1)->update([...$datos, 'updated_at' => now()]));
 
-        if (!$this->detallePerteneceAlUsuario($id)) {
-            return response()->json(['error' => 'Detalle no encontrado'], 404);
-        }
-
-        try {
-            DB::beginTransaction();
-            DB::statement("SELECT * FROM sp_actualizarDetalleFacturacion(?, ?, ?)", [
-                $id,
-                $request->cantidad,
-                $request->precio_unitario
-            ]);
-            DB::commit();
-            return response()->json([
-                'success' => true,
-                'message' => 'Detalle actualizado correctamente'
-            ]);
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'error'   => 'Error al actualizar detalle',
-                'message' => $e->getMessage()
-            ], 500);
-        }
+        return response()->json(['success' => true, 'message' => 'Detalle actualizado correctamente']);
     }
 
     // DELETE /api/detalle-facturacion/{id}
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
-        if (!$this->detallePerteneceAlUsuario($id)) {
-            return response()->json(['error' => 'Detalle no encontrado'], 404);
-        }
+        abort_unless($this->detallePerteneceAlUsuario($id), 404, 'Detalle no encontrado.');
+        $this->cambiar($request, $this->compraDe($id), fn () => DB::table('detallefacturacion')->where('id', $id)->update(['estado' => 0, 'updated_at' => now()]));
 
-        try {
-            DB::statement("SELECT * FROM sp_eliminarDetalleFacturacion(?)", [$id]);
-            return response()->json([
-                'success' => true,
-                'message' => 'Detalle eliminado lógicamente'
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'error'   => 'Error al eliminar detalle',
-                'message' => $e->getMessage()
-            ], 500);
-        }
+        return response()->json(['success' => true, 'message' => 'Detalle eliminado']);
+    }
+
+    private function compraDe($detalleId): int
+    {
+        return (int) DB::table('detallefacturacion')->where('id', $detalleId)->value('facturacion_id');
     }
 }

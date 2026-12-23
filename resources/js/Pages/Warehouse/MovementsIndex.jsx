@@ -37,7 +37,7 @@ export default function MovementsIndex() {
   const elegir = (f) => { setElegido(f.id); setEnCelular(true); window.scrollTo({ top: 0 }); };
 
   return (
-    <Pagina titulo="Movimientos" descripcion="Todo lo que entró y salió de cada artículo: compras, ventas y devoluciones.">
+    <Pagina titulo="Kardex" descripcion="Todo lo que entró y salió de cada artículo, con el saldo después de cada movimiento.">
       <AvisoError onReintentar={recargar}>{error}</AvisoError>
 
       {!cargando && !error && !filas.length ? (

@@ -28,7 +28,7 @@ export const GRUPOS = [
     { nombre: 'Proveedores', href: '/proveedores', icono: Truck },
     { nombre: 'Stock', href: '/inventario', icono: PackageOpen },
     { nombre: 'Stock inicial', href: '/inventario-inicial', icono: PackagePlus },
-    { nombre: 'Movimientos', href: '/warehouse-movements', icono: ArrowLeftRight },
+    { nombre: 'Kardex', href: '/warehouse-movements', icono: ArrowLeftRight },
     { nombre: 'Documentos de almacén', href: '/warehouse-documents', icono: FileText },
   ] },
   { clave: 'negocio', nombre: 'Mi negocio', items: [

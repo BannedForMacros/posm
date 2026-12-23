@@ -23,5 +23,5 @@ export const CantidadMovida = ({ tipo, valor, className }) => {
   return <span className={cn('whitespace-nowrap font-bold tabular-nums', tipoDe(tipo).texto, className)}>{s > 0 ? '+' : s < 0 ? '−' : ''}{cantidad(valor)}</span>;
 };
 
-/** "Compra n.º 5" si el documento viene de una compra. */
-export const origenDe = (doc) => (doc?.facturacion_id ? `Compra n.º ${doc.facturacion_id}` : doc?.venta_id ? `Venta n.º ${doc.venta_id}` : '');
+/** Comprobante del que viene el movimiento: "Boleta B001-3". Los antiguos solo tienen el número de compra. */
+export const origenDe = (doc) => doc?.referencia || (doc?.facturacion_id ? `Compra n.º ${doc.facturacion_id}` : '');

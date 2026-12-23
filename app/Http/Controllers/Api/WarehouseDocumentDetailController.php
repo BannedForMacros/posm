@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\WarehouseDocumentDetail;
+use App\Services\Kardex;
 
 class WarehouseDocumentDetailController extends Controller
 {
@@ -58,5 +59,15 @@ class WarehouseDocumentDetailController extends Controller
             ], 500);
         }
     }
-    
+
+    /** GET /api/kardex?almacen_id&cod_articulo&desde&hasta&pagina — movimientos con el saldo tras cada uno. */
+    public function kardex(Request $request)
+    {
+        $datos = $request->validate([
+            'almacen_id' => 'required|integer', 'cod_articulo' => 'required|integer',
+            'desde' => 'nullable|date_format:Y-m-d', 'hasta' => 'nullable|date_format:Y-m-d|after_or_equal:desde', 'pagina' => 'nullable|integer|min:1',
+        ]);
+
+        return response()->json(Kardex::historia($request->user()->ruc, (int) $datos['almacen_id'], (int) $datos['cod_articulo'], $datos['desde'] ?? null, $datos['hasta'] ?? null, (int) ($datos['pagina'] ?? 1)));
+    }
 }

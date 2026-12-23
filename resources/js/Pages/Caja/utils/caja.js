@@ -78,6 +78,9 @@ export const hace = (iso) => {
   return `${dias} ${dias === 1 ? 'día' : 'días'}`;
 };
 
+/** Quedó abierto de otro día. Un turno de noche que pasa la medianoche no cuenta: tienen que ser más de 12 horas. */
+export const quedoAbierto = (iso, ahora = new Date()) => Boolean(iso) && new Date(iso).toDateString() !== ahora.toDateString() && ahora - new Date(iso) > 12 * 3600 * 1000;
+
 export const imprimirTurno = (id) => window.open(`/caja/turnos/${id}/imprimir`);
 
 /** En el celular el foco automático abre el teclado y tapa la pantalla: solo con mouse. */

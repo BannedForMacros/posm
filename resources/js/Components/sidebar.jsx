@@ -18,6 +18,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Ruler,
+  ScanBarcode,
   Settings,
   ShieldCheck,
   ShoppingCart,
@@ -39,18 +40,26 @@ const NAV_ITEMS = [
     icon: LayoutDashboard,
   },
   {
+    type: 'link',
+    label: 'Punto de venta',
+    href: '/pos',
+    icon: ScanBarcode,
+    destacado: true,
+  },
+  {
     type: 'submenu',
     key: 'mantenimiento',
     label: 'Mantenimiento',
     icon: Monitor,
     items: [
-      { label: 'Artículos (CRUD)', href: '/articulos-manage', icon: Boxes },
+      { label: 'Artículos', href: '/articulos-manage', icon: Boxes },
       { label: 'Familias', href: '/familias', icon: FolderTree },
       { label: 'Unidades de medida', href: '/unidades-medida', icon: Ruler },
       { label: 'Clientes', href: '/clientes', icon: UserRound },
       { label: 'Proveedores', href: '/proveedores', icon: Users },
       { label: 'Sucursales', href: '/sucursales', icon: Building2 },
       { label: 'Almacenes', href: '/almacenes', icon: Building },
+      { label: 'Cajas', href: '/cajas', icon: Wallet, soloAdmin: true },
     ],
   },
   {
@@ -136,6 +145,13 @@ export default function Sidebar({
   const [empresaMenuOpen, setEmpresaMenuOpen] = useState(false);
   const empresaMenuRef = useRef(null);
 
+  const administra = ['admin', 'superadmin'].includes(empresaActual?.rol);
+  const navItems = NAV_ITEMS.map((item) =>
+    item.items
+      ? { ...item, items: item.items.filter((sub) => !sub.soloAdmin || administra) }
+      : item,
+  );
+
   const puedeCambiarEmpresa = user?.is_superadmin || empresas.length > 1;
 
   useEffect(() => {
@@ -204,7 +220,7 @@ export default function Sidebar({
     cn(
       'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
       active
-        ? 'bg-orange-600 text-white shadow-lg shadow-orange-950/20'
+        ? 'bg-marca-600 text-white shadow-lg shadow-marca-950/20'
         : 'text-slate-400 hover:bg-white/5 hover:text-white',
       collapsed && 'lg:justify-center lg:px-2',
       extra,
@@ -227,7 +243,7 @@ export default function Sidebar({
           onClick={onCloseMobile}
           className="flex min-w-0 items-center gap-3"
         >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-orange-600 font-bold text-white shadow-lg shadow-orange-950/30">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-marca-600 font-bold text-white shadow-lg shadow-marca-950/30">
             P
           </span>
           <span className={cn('min-w-0', collapsed && 'lg:hidden')}>
@@ -266,7 +282,7 @@ export default function Sidebar({
             type="button"
             onClick={onToggleCollapse}
             title={empresaActual?.nombre ?? 'Sin empresa activa'}
-            className="hidden w-full place-items-center rounded-xl border border-white/10 bg-white/5 p-2.5 text-orange-300 transition hover:bg-white/10 lg:grid"
+            className="hidden w-full place-items-center rounded-xl border border-white/10 bg-white/5 p-2.5 text-marca-300 transition hover:bg-white/10 lg:grid"
           >
             <Building2 size={18} />
           </button>
@@ -288,7 +304,7 @@ export default function Sidebar({
             aria-haspopup={puedeCambiarEmpresa ? 'menu' : undefined}
             aria-expanded={empresaMenuOpen}
           >
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-orange-500/15 text-orange-300">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-marca-500/15 text-marca-300">
               {empresaActual ? <Store size={16} /> : <Building2 size={16} />}
             </span>
             <span className="min-w-0 flex-1">
@@ -328,7 +344,7 @@ export default function Sidebar({
                       className={cn(
                         'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition',
                         activa
-                          ? 'bg-orange-600/15 text-orange-200'
+                          ? 'bg-marca-600/15 text-marca-200'
                           : 'text-slate-300 hover:bg-white/5 hover:text-white',
                       )}
                     >
@@ -375,7 +391,7 @@ export default function Sidebar({
           Operación
         </p>
 
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           if (item.type === 'submenu') {
             const Icon = item.icon;
             const open = Boolean(openMenus[item.key]);
@@ -432,7 +448,7 @@ export default function Sidebar({
                           className={cn(
                             'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition',
                             isPathActive(currentPath, subitem.href)
-                              ? 'bg-orange-600 text-white'
+                              ? 'bg-marca-600 text-white'
                               : 'text-slate-400 hover:bg-white/5 hover:text-white',
                           )}
                         >
@@ -457,7 +473,12 @@ export default function Sidebar({
               title={collapsed ? item.label : undefined}
               className={linkClass(
                 isPathActive(currentPath, item.href),
-                'justify-start',
+                cn(
+                  'justify-start',
+                  item.destacado &&
+                    !isPathActive(currentPath, item.href) &&
+                    'bg-white font-semibold text-slate-950 hover:bg-marca-50 hover:text-slate-950',
+                ),
               )}
             >
               <Icon size={19} className="shrink-0" />
@@ -505,7 +526,7 @@ export default function Sidebar({
             collapsed && 'lg:justify-center lg:px-2',
           )}
         >
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-orange-500/15 text-xs font-semibold text-orange-300">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-marca-500/15 text-xs font-semibold text-marca-300">
             {initialsOf(user?.name)}
           </span>
           <div className={cn('min-w-0 flex-1', collapsed && 'lg:hidden')}>

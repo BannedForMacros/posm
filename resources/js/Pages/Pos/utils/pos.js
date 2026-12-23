@@ -10,6 +10,8 @@ export const MAX_LINEAS = 200;
 export const MAX_CANTIDAD = 999999;
 export const MAX_PAGOS = 6;
 const LIMITE_MAS_VENDIDOS = 40;
+/** Con menos que esto la pantalla sale casi vacía y parece que faltan productos: se muestran todos. */
+const MINIMO_MAS_VENDIDOS = 10;
 /** Nadie entrega tanto de más: casi siempre es un código escaneado sobre el monto. */
 const VUELTO_ABSURDO = 500;
 
@@ -35,8 +37,11 @@ export const familiasDe = (catalogo) => {
   return sueltos && familias.length ? [...familias, { id: SIN_FAMILIA, nombre: 'Sin familia' }] : familias;
 };
 
-export const codigosMasVendidos = (catalogo) =>
-  catalogo.filter((a) => a.vendidos > 0).sort((a, b) => b.vendidos - a.vendidos).slice(0, LIMITE_MAS_VENDIDOS).map((a) => a.codarticulo);
+export const codigosMasVendidos = (catalogo) => {
+  const vendidos = catalogo.filter((a) => a.vendidos > 0);
+  if (vendidos.length < MINIMO_MAS_VENDIDOS) return [];
+  return vendidos.sort((a, b) => b.vendidos - a.vendidos).slice(0, LIMITE_MAS_VENDIDOS).map((a) => a.codarticulo);
+};
 
 export const filtrarFamilia = (catalogo, grupo, masVendidos) => {
   if (grupo === TODOS) return catalogo;

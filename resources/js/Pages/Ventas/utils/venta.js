@@ -1,5 +1,4 @@
 // Reglas de "Crear venta" en el navegador. El servidor vuelve a validar todo.
-export const TASA_IGV = 18;
 export const FACTURA = '01';
 export const BOLETA = '03';
 export const TICKET = '12';
@@ -60,21 +59,6 @@ export const redondear2 = (n) => {
   return (Math.sign(valor) * (abs >= (entero + 0.5) / 100 ? entero + 1 : entero)) / 100;
 };
 
-/** Mismo cálculo que App\Support\TotalesVenta (precios con IGV incluido). */
-export const calcularTotales = (lineas) => {
-  const factor = 1 + TASA_IGV / 100;
-  let total = 0;
-  let neto = 0;
-  lineas.forEach((l) => {
-    const t = redondear2((Number(l.cantidad) || 0) * (Number(l.precio_unitario) || 0));
-    total += t;
-    neto += redondear2(t / factor);
-  });
-  total = Math.round(total * 100) / 100;
-  neto = Math.round(neto * 100) / 100;
-  return { neto, igv: Math.round((total - neto) * 100) / 100, total };
-};
-
 /** Busca por código, código de barras o nombre, sin importar tildes ni mayúsculas. */
 const normalizar = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
@@ -119,7 +103,7 @@ export const resumenPagos = (pagos, total, formas) => {
   const noEfectivo = r2(pagos.reduce((a, p, i) => a + (esEfectivo(p.forma_pago_id) ? 0 : montos[i]), 0));
   const falta = r2(Math.max(0, total - recibido));
   let error = null;
-  if (noEfectivo > r2(total)) error = 'Tarjeta, Yape, Plin o transferencia no pueden superar el total. Solo el efectivo da vuelto.';
+  if (noEfectivo > r2(total)) error = 'Solo el efectivo puede pasar del total, porque da vuelto. Corrige los otros pagos.';
   else if (falta > 0) error = `Falta cobrar ${formatoSoles(falta)}.`;
   return { recibido, falta, vuelto: error ? 0 : r2(recibido - total), error };
 };

@@ -11,7 +11,7 @@ const input =
 const clase = (err, extra = '') =>
   `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-marca-500 focus:ring-marca-500/40'} ${extra}`;
 
-const ClienteSection = ({ codDocumento, cliente, onCambio, errores = {} }) => {
+const ClienteSection = ({ codDocumento, cliente, onCambio, errores = {}, obligatorio = false }) => {
   const [estado, setEstado] = useState({ tipo: 'idle', mensaje: '' }); // idle | buscando | ok | aviso | error
   const [registrando, setRegistrando] = useState(false);
   const ultimoBuscado = useRef('');
@@ -98,9 +98,9 @@ const ClienteSection = ({ codDocumento, cliente, onCambio, errores = {} }) => {
 
       <Campo
         label={esFactura ? 'RUC' : 'DNI / RUC'}
-        requerido={esFactura}
+        requerido={esFactura || obligatorio}
         error={errores.cliente_documento}
-        ayuda={!esFactura ? 'Opcional · Vacío = Clientes varios' : null}
+        ayuda={!esFactura && !obligatorio ? 'Opcional · Vacío = Clientes varios' : null}
       >
         <div className="relative mt-1">
           <input

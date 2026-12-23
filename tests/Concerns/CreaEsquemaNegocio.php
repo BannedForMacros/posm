@@ -135,6 +135,7 @@ trait CreaEsquemaNegocio
                 $t->decimal($c, 14, 2)->nullable();
             }
             $t->integer('ESTA_VENTA')->nullable();
+            $t->text('ESTADOENVIOSUNAT')->nullable();
             $t->decimal('VUEL_VENTA', 14, 2)->nullable();
             $t->text('cierre_caja')->nullable();
             $t->timestamp('fec_crea')->nullable();
@@ -151,12 +152,15 @@ trait CreaEsquemaNegocio
             foreach (['CANT_VENTASD', 'PUNI_VENTASD', 'IMPU_VENTASD', 'TNETO_VENTASD', 'TDESC_VENTASD', 'TIMP_VENTASD', 'TASA_IMP'] as $c) {
                 $t->decimal($c, 14, 4)->nullable();
             }
+            $t->decimal('PRECIO_LISTA', 14, 4)->nullable();
+            $t->string('PROMOCION', 60)->nullable();
         });
 
         Schema::create('maestroformapago', function (Blueprint $t) {
             $t->integer('codformapago')->primary();
             $t->string('descripcion', 250);
             $t->boolean('estado')->default(true);
+            $t->boolean('tipocredito')->default(false);
         });
         DB::table('maestroformapago')->insert([
             ['codformapago' => 1, 'descripcion' => 'EFECTIVO'],
@@ -165,6 +169,23 @@ trait CreaEsquemaNegocio
             ['codformapago' => 4, 'descripcion' => 'PLIN'],
             ['codformapago' => 5, 'descripcion' => 'TRANSFERENCIA'],
         ]);
+        DB::table('maestroformapago')->insert(['codformapago' => 6, 'descripcion' => 'CRÉDITO', 'tipocredito' => true]);
+
+        if (! Schema::hasTable('operacion')) {
+            Schema::create('operacion', function (Blueprint $t) {
+                $t->id();
+                $t->string('descripcion', 100);
+                $t->string('tipo_movimiento', 15);
+                $t->string('cod_sunat', 5)->nullable();
+                $t->smallInteger('estado')->default(1);
+                $t->timestamps();
+            });
+            DB::table('operacion')->insert([
+                ['id' => 1, 'descripcion' => 'Compra', 'tipo_movimiento' => 'ENTRADA'],
+                ['id' => 2, 'descripcion' => 'Venta', 'tipo_movimiento' => 'SALIDA'],
+                ['id' => 3, 'descripcion' => 'Devolución de venta', 'tipo_movimiento' => 'ENTRADA'],
+            ]);
+        }
 
         Schema::create('ventaformapago', function (Blueprint $t) {
             foreach (['RUCEMPRESA', 'NUME_VENTAS', 'COD_DOCUMENTO', 'SERI_VENTA', 'ID_FPAGO', 'NUM_FORMAP', 'FEC_CREA', 'CREA_USUARIO', 'CODSUCURSAL'] as $c) {

@@ -92,7 +92,7 @@ const cargarDetalle = async () => {
         },
         body: JSON.stringify(body)
       });
-      if (!res.ok) throw new Error('Error al actualizar detalle');
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Error al actualizar detalle');
 
       Swal.fire('Éxito', 'Precios actualizados', 'success');
       setModoEdicion(false);

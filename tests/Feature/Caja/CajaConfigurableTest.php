@@ -254,11 +254,13 @@ class CajaConfigurableTest extends TestCase
         $this->abrir($this->cajera);
         $this->vender($this->cajera, 7.5)->assertCreated();
         DB::table('ventas')->update(['HORAEMISION' => '08:00:00']);
+        // Un precio cambiado para un cliente (con permiso) no pasa a ser el precio de todos.
+        $this->caja->update(['permite_cambiar_precio' => true]);
         $this->vender($this->cajera, 8.9)->assertCreated();
         DB::table('ventas')->where('NUME_VENTA', '2')->update(['HORAEMISION' => '09:00:00']);
 
         $cat = collect($this->actingAs($this->cajera)->getJson("/api/ventas/catalogo?almacen_id={$this->almacen}")->assertOk()->json())->keyBy('codarticulo');
-        $this->assertEquals(8.9, $cat[$this->articulo]['precio']);
+        $this->assertEquals(7.5, $cat[$this->articulo]['precio']);
         $this->assertSame('ultima_venta', $cat[$this->articulo]['precio_origen']);
         $this->assertEquals(2, $cat[$this->articulo]['vendidos']);
         $this->assertSame('Cocina', $cat[$this->articulo]['familia']);
@@ -271,7 +273,7 @@ class CajaConfigurableTest extends TestCase
         $this->vender($this->cajera, 1)->assertCreated();
         DB::table('ventas')->where('NUME_VENTA', '4')->update(['FEMI_VENTA' => '2062-12-01', 'ESTA_VENTA' => 0]);
         $cat = collect($this->actingAs($this->cajera)->getJson("/api/ventas/catalogo?almacen_id={$this->almacen}")->json())->keyBy('codarticulo');
-        $this->assertEquals(8.9, $cat[$this->articulo]['precio']);
+        $this->assertEquals(7.5, $cat[$this->articulo]['precio']);
     }
 
     public function test_foto_del_articulo_es_privada_de_la_empresa(): void

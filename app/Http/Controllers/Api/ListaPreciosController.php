@@ -42,13 +42,14 @@ class ListaPreciosController extends Controller
         if (!$user) {
             return response()->json(['error' => 'No autenticado'], 401);
         }
+        abort_unless($request->user()->administraEmpresaActiva(), 403, 'Solo quien administra cambia los precios.');
 
         $request->validate([
             'nombre' => 'required|string|max:100',
             'detalle' => 'required|array',
             'detalle.*.cod_articulo' => 'required|integer',
             'detalle.*.cod_unidad'   => 'nullable|integer',
-            'detalle.*.precio' => 'required|numeric'
+            'detalle.*.precio' => 'required|numeric|min:0|max:9999999'
         ]);
 
         try {
@@ -148,11 +149,12 @@ class ListaPreciosController extends Controller
      */
     public function updateDetalle(Request $request, $id)
     {
+        abort_unless($request->user()->administraEmpresaActiva(), 403, 'Solo quien administra cambia los precios.');
         // El SP identifica cada fila por (lista_id, cod_articulo, cod_unidad)
         $request->validate([
             '*.cod_articulo' => 'required|integer',
             '*.cod_unidad'   => 'required|integer',
-            '*.precio'       => 'required|numeric'
+            '*.precio'       => 'required|numeric|min:0|max:9999999'
         ]);
 
         if (!$this->perteneceAlUsuario($id)) {
@@ -187,8 +189,9 @@ class ListaPreciosController extends Controller
      * PUT /api/listaprecios/desactivar/{id}
      * Desactiva la lista (estado=0).
      */
-    public function desactivar($id)
+    public function desactivar(Request $request, $id)
     {
+        abort_unless($request->user()->administraEmpresaActiva(), 403, 'Solo quien administra cambia los precios.');
         if (!$this->perteneceAlUsuario($id)) {
             return response()->json(['error' => 'Lista no encontrada'], 404);
         }

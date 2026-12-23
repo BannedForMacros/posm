@@ -161,6 +161,9 @@ return new class extends Migration
                 'descripcion' => 'CRÉDITO', 'estado' => true, 'tipocredito' => true,
             ]);
         }
+        if (Schema::hasTable('maestroformapago')) {
+            DB::table('maestroformapago')->where('tipocredito', true)->update(['estado' => true]); // down() lo apaga
+        }
         if (Schema::hasTable('operacion') && ! DB::table('operacion')->where('descripcion', 'Devolución de venta')->exists()) {
             DB::table('operacion')->insert(['descripcion' => 'Devolución de venta', 'tipo_movimiento' => 'ENTRADA', 'cod_sunat' => '05',
                 'estado' => 1, 'created_at' => now(), 'updated_at' => now()]);

@@ -37,9 +37,7 @@ final class CatalogoVenta
             : collect();
         $familias = DB::table('familia')->where('ruc', $ruc)->whereRaw('LENGTH(codfamilia) = 3')->pluck('familia', 'codfamilia');
 
-        // Una venta con fecha futura mal digitada no debe vaciar la ventana.
-        $ultimaVenta = DB::table('ventas')->where('RUCEMPRESA', $ruc)
-            ->where('FEMI_VENTA', '<=', now()->format('Y-m-d').' 23:59:59')->max('FEMI_VENTA');
+        $ultimaVenta = self::ultimaVenta($ruc);
         $vendidos = $ultimaVenta ? self::vendidos($ruc, $ultimaVenta, self::DIAS_MAS_VENDIDOS) : collect();
         if ($ultimaVenta && $vendidos->count() < 20) {
             $vendidos = self::vendidos($ruc, $ultimaVenta, 365); // vende poco o acaba de reabrir
@@ -62,7 +60,7 @@ final class CatalogoVenta
                 'unidad' => $a->siglasunat ?: 'NIU',
                 'unidad_nombre' => $a->unidad ?: 'unidad',
                 'por_medida' => in_array($a->siglasunat, self::UNIDADES_POR_MEDIDA, true),
-                'codfamilia' => $familia !== '' ? $a->codfamilia : null,
+                'codfamilia' => $a->codfamilia, // aunque la familia no tenga nombre: las promociones la usan
                 'familia' => $familia !== '' ? mb_convert_case(mb_strtolower($familia), MB_CASE_TITLE) : null,
                 // Lleva el nombre del archivo para que el navegador no muestre una foto anterior.
                 'foto' => $a->foto && str_starts_with($a->foto, 'articulos/')
@@ -73,6 +71,42 @@ final class CatalogoVenta
                 'vendidos' => (float) ($vendidos[$a->codarticulo] ?? 0),
             ];
         })->values();
+    }
+
+    /**
+     * Precio de catálogo de unos artículos: el mismo que ve la cajera en el POS.
+     *
+     * @return array<int, ?float>
+     */
+    public static function precios(string $ruc, ?int $listaId, array $codigos): array
+    {
+        $unidades = DB::table('articulos')->where('ruc', $ruc)->whereIn('codarticulo', $codigos)->pluck('codunidad', 'codarticulo');
+        $filas = $listaId
+            ? DB::table('preciosunidadm')->where('lista_precios_id', $listaId)->whereIn('codarticulo', $codigos)
+                ->orderByDesc('pordefecto')->get(['codarticulo', 'codunidad', 'preciopublico'])->groupBy('codarticulo')
+            : collect();
+        $precios = [];
+        foreach ($unidades as $cod => $unidad) {
+            $f = $filas->get($cod, collect());
+            $fila = $f->firstWhere('codunidad', $unidad) ?? $f->first();
+            $precios[$cod] = $fila?->preciopublico !== null ? round((float) $fila->preciopublico, 2) : null;
+        }
+
+        $faltan = array_keys(array_filter($precios, fn ($p) => $p === null));
+        if ($faltan && $ultimaVenta = self::ultimaVenta($ruc)) {
+            foreach (self::ultimosPrecios($ruc, $ultimaVenta, $faltan) as $cod => $precio) {
+                $precios[$cod] = round((float) $precio, 2);
+            }
+        }
+
+        return $precios;
+    }
+
+    /** Fecha de la última venta. Una fecha futura mal digitada no debe vaciar la ventana. */
+    private static function ultimaVenta(string $ruc): ?string
+    {
+        return DB::table('ventas')->where('RUCEMPRESA', $ruc)
+            ->where('FEMI_VENTA', '<=', now()->format('Y-m-d').' 23:59:59')->max('FEMI_VENTA');
     }
 
     private static function lineasVendidas(string $ruc, string $ultimaVenta, int $dias)
@@ -96,11 +130,13 @@ final class CatalogoVenta
     }
 
     /** Una fila por artículo. El precio de una caja no sirve si hoy se vende por unidad. */
-    private static function ultimosPrecios(string $ruc, string $ultimaVenta): Collection
+    private static function ultimosPrecios(string $ruc, string $ultimaVenta, ?array $codigos = null): Collection
     {
         $lineas = self::lineasVendidas($ruc, $ultimaVenta, self::DIAS_ULTIMO_PRECIO)
             ->join('articulos as a', fn ($j) => $j->on(DB::raw('CAST(a.codarticulo AS VARCHAR)'), '=', 'd.COD_ARTICULO')->where('a.ruc', $ruc))
             ->where('d.PUNI_VENTASD', '>', 0)
+            ->whereNull('d.PRECIO_LISTA') // un precio cambiado para un cliente no es el nuevo precio
+            ->when($codigos, fn ($q) => $q->whereIn('d.COD_ARTICULO', array_map('strval', $codigos)))
             ->whereRaw("(COALESCE(d.\"COD_UNIDADM\", '') = '' OR d.\"COD_UNIDADM\" = CAST(COALESCE(a.codunidad, 1) AS VARCHAR))")
             ->selectRaw('d."COD_ARTICULO" as cod, d."PUNI_VENTASD" as precio, ROW_NUMBER() OVER (PARTITION BY d."COD_ARTICULO"
                 ORDER BY v."FEMI_VENTA" DESC, COALESCE(v."HORAEMISION", \'\') DESC) as orden');

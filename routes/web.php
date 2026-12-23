@@ -7,10 +7,15 @@ use Inertia\Inertia;
 // Controladores
 use App\Http\Controllers\Api\ArticuloController;
 use App\Http\Controllers\Api\VentasController;
+use App\Http\Controllers\Api\VentaGuardadaController;
 use App\Http\Controllers\Api\SerieDocumentoController;
 use App\Http\Controllers\Api\CajaController;
 use App\Http\Controllers\Api\CajaConfiguracionController;
 use App\Http\Controllers\Api\ClienteController;
+use App\Http\Controllers\Api\PromocionController;
+use App\Http\Controllers\Api\CuentaCobrarController;
+use App\Http\Controllers\Api\PinController;
+use App\Http\Controllers\Api\AutorizacionController;
 use App\Http\Controllers\Api\UnidadMedidaController;
 use App\Http\Controllers\Api\FamiliaController;
 use App\Http\Controllers\Api\ArticuloManageController;
@@ -406,6 +411,14 @@ Route::prefix('api/ventas')->group(function () {
     // Las gráficas y estadísticas viven en DashboardController (api/dashboard/graficos).
 });
 
+// Anular, devolver e imprimir ventas
+Route::get('/api/ventas/devueltas', [\App\Http\Controllers\Api\AnulacionController::class, 'devueltas'])->name('api.ventas.devueltas');
+Route::post('/api/ventas/anular', [\App\Http\Controllers\Api\AnulacionController::class, 'anular'])->name('api.ventas.anular');
+Route::post('/api/ventas/devolver', [\App\Http\Controllers\Api\AnulacionController::class, 'devolver'])->name('api.ventas.devolver');
+Route::get('/api/ventas/{cod}/{serie}/{numero}/estado', [\App\Http\Controllers\Api\AnulacionController::class, 'estado'])->name('api.ventas.estado');
+Route::get('/ventas/{cod}/{serie}/{numero}/ticket', [\App\Http\Controllers\TicketController::class, 'venta'])->name('ventas.ticket');
+Route::get('/devoluciones/{id}/ticket', [\App\Http\Controllers\TicketController::class, 'devolucion'])->name('devoluciones.ticket');
+
 // Clientes: busca en la empresa y, si no existe, consulta SUNAT/RENIEC (API DBPeru).
 // Caja: turnos (apertura, arqueo y cierre)
 Route::get('/caja', fn () => Inertia::render('Caja/index'))->name('caja.index');
@@ -427,6 +440,44 @@ Route::prefix('api/cajas')->group(function () {
     Route::post('/', [CajaConfiguracionController::class, 'store'])->name('api.cajas.store');
     Route::put('/{id}', [CajaConfiguracionController::class, 'update'])->whereNumber('id')->name('api.cajas.update');
 });
+
+// Ventas en espera y cotizaciones
+Route::prefix('api/ventas-guardadas')->whereNumber('id')->group(function () {
+    Route::get('/', [VentaGuardadaController::class, 'index'])->name('api.ventas_guardadas.index');
+    Route::post('/', [VentaGuardadaController::class, 'store'])->name('api.ventas_guardadas.store');
+    Route::get('/{id}', [VentaGuardadaController::class, 'show'])->name('api.ventas_guardadas.show');
+    Route::put('/{id}', [VentaGuardadaController::class, 'update'])->name('api.ventas_guardadas.update');
+    Route::delete('/{id}', [VentaGuardadaController::class, 'destroy'])->name('api.ventas_guardadas.destroy');
+});
+Route::get('/cotizaciones/{id}/imprimir', [VentaGuardadaController::class, 'imprimir'])->whereNumber('id')->name('cotizaciones.imprimir');
+
+// Promociones, cuentas por cobrar, PIN y autorizaciones (los permisos los valida cada controlador)
+Route::get('/promociones', fn () => Inertia::render('Promociones/index'))->name('promociones.index');
+Route::prefix('api/promociones')->group(function () {
+    Route::get('/', [PromocionController::class, 'index'])->name('api.promociones.index');
+    Route::post('/', [PromocionController::class, 'store'])->name('api.promociones.store');
+    Route::get('/articulos', [PromocionController::class, 'articulos'])->name('api.promociones.articulos');
+    Route::put('/{id}', [PromocionController::class, 'update'])->whereNumber('id')->name('api.promociones.update');
+    Route::patch('/{id}/activa', [PromocionController::class, 'activar'])->whereNumber('id')->name('api.promociones.activar');
+    Route::delete('/{id}', [PromocionController::class, 'destroy'])->whereNumber('id')->name('api.promociones.destroy');
+});
+Route::get('/cuentas-cobrar', fn () => Inertia::render('CuentasCobrar/index'))->name('cuentas_cobrar.index');
+Route::get('/cuentas-cobrar/cobranzas/{id}/imprimir', [CuentaCobrarController::class, 'imprimir'])->whereNumber('id')->name('cuentas_cobrar.recibo');
+Route::prefix('api/cuentas-cobrar')->group(function () {
+    Route::get('/', [CuentaCobrarController::class, 'index'])->name('api.cuentas_cobrar.index');
+    Route::get('/cobranzas', [CuentaCobrarController::class, 'cobranzas'])->name('api.cuentas_cobrar.cobranzas');
+    Route::post('/{id}/cobrar', [CuentaCobrarController::class, 'cobrar'])->whereNumber('id')->name('api.cuentas_cobrar.cobrar');
+});
+Route::get('/api/mi-pin', [PinController::class, 'show'])->name('api.mi_pin.show');
+Route::put('/api/mi-pin', [PinController::class, 'update'])->name('api.mi_pin.update');
+Route::get('/cajas/autorizaciones', fn () => Inertia::render('Cajas/Autorizaciones'))->name('cajas.autorizaciones');
+Route::get('/api/autorizaciones', [AutorizacionController::class, 'index'])->name('api.autorizaciones.index');
+
+// Reportes de venta (solo quien administra; lo valida el controlador)
+Route::get('/reportes', fn () => Inertia::render('Reportes/index'))->name('reportes.index');
+Route::get('/api/reportes/ventas', [\App\Http\Controllers\Api\ReporteVentasController::class, 'index'])->name('api.reportes.ventas');
+Route::get('/api/reportes/ventas/productos', [\App\Http\Controllers\Api\ReporteVentasController::class, 'productos'])->name('api.reportes.ventas.productos');
+Route::get('/api/reportes/ventas/exportar', [\App\Http\Controllers\Api\ReporteVentasController::class, 'exportar'])->name('api.reportes.ventas.exportar');
 
 // Punto de venta a pantalla completa
 Route::get('/pos', fn () => Inertia::render('Pos/index'))->name('pos');

@@ -29,7 +29,9 @@ final class TotalesVenta
             $cantidad = (float) $linea['cantidad'];
             $precio = (float) $linea['precio_unitario'];
 
-            $totalLinea = round($cantidad * $precio, 2);
+            // `descuento` ya viene resuelto por DescuentosVenta (manual, promoción y parte del global).
+            $descuento = round((float) ($linea['descuento'] ?? 0), 2);
+            $totalLinea = round(DescuentosVenta::centimos($cantidad * $precio) / 100 - $descuento, 2);
             $netoUnit = round($precio / $factor, 4);
             $netoLinea = round($totalLinea / $factor, 2);
 
@@ -38,6 +40,7 @@ final class TotalesVenta
                 'cantidad' => $cantidad,
                 'precio_unitario' => $precio,
                 'neto_unitario' => $netoUnit,
+                'descuento' => $descuento,
                 'neto' => $netoLinea,
                 'igv' => round($totalLinea - $netoLinea, 2),
                 'total' => $totalLinea,

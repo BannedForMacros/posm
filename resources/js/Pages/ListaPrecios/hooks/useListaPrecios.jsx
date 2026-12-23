@@ -44,7 +44,7 @@ export function useListaPrecios() {
           'X-CSRF-TOKEN': token
         }
       });
-      if (!res.ok) throw new Error('Error al desactivar lista');
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Error al desactivar lista');
       Swal.fire('Éxito', 'Lista desactivada', 'success');
       loadListas();
     } catch (error) {

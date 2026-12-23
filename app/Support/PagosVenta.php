@@ -28,6 +28,9 @@ final class PagosVenta
         $total = round($total, 2);
         $efectivoId = collect($formas)->search(fn ($f) => $f['efectivo']);
 
+        if ($total <= 0.0) {
+            return ['pagos' => [], 'vuelto' => 0.0, 'recibido' => 0.0]; // regalo: descuento autorizado del 100 %
+        }
         if ($pagos === []) {
             if ($efectivoId === false) {
                 throw ValidationException::withMessages(['pagos' => 'Indica la forma de pago.']);

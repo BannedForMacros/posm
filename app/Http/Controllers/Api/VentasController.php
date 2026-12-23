@@ -10,7 +10,11 @@ use App\Models\Cliente;
 use App\Models\SerieDocumento;
 use App\Models\WarehouseDocument;
 use App\Models\WarehouseDocumentDetail;
+use App\Models\Promocion;
+use App\Models\VentaGuardada;
+use App\Services\Autorizador;
 use App\Services\CatalogoVenta;
+use App\Services\ReglasVenta;
 use App\Support\DocumentoIdentidad;
 use App\Support\PagosVenta;
 use App\Support\TipoComprobante;
@@ -66,10 +70,15 @@ class VentasController extends Controller
                 'lista_precios' => $lista ? ['id' => $lista->id, 'nombre' => $lista->nombre] : null,
                 'comprobante_defecto' => $caja->comprobante_defecto,
                 'vender_sin_stock' => (bool) $caja->vender_sin_stock,
+                'descuento_maximo' => (float) $caja->descuento_maximo,
+                'permite_cambiar_precio' => (bool) $caja->permite_cambiar_precio,
+                'ancho_ticket' => (int) ($caja->ancho_ticket ?? 80),
+                'imprimir_ticket' => (bool) $caja->imprimir_ticket,
             ] : null,
+            'promociones' => $turno ? Promocion::vigentesDe($ruc)->values() : [],
             'tipos' => array_map(fn ($t) => [...$t, 'serie' => $caja?->serie($t['codigo'])], TipoComprobante::catalogo()),
             'formas_pago' => collect($this->formasPago())
-                ->map(fn ($f, $id) => ['id' => $id, 'descripcion' => $f['descripcion'], 'efectivo' => $f['efectivo']])
+                ->map(fn ($f, $id) => ['id' => $id, 'descripcion' => $f['descripcion'], 'efectivo' => $f['efectivo'], 'credito' => $f['credito']])
                 ->values(),
         ]);
     }
@@ -130,13 +139,39 @@ class VentasController extends Controller
         $serie = $datos['seri_venta'];
         $this->validarContraCaja($turno, $cod, $serie, $datos['almacen_id']);
         $sinStock = (bool) $turno->caja?->vender_sin_stock;
-        $totales = TotalesVenta::calcular($datos['detalles']);
+        $guardada = $this->ventaGuardada($ruc, $request->input('venta_guardada_id'));
+
+        $reglas = ReglasVenta::evaluar($user, $turno->caja ?? new Caja(['ruc' => $ruc]), $datos['detalles'], (float) ($datos['descuento_global'] ?? 0), $articulos, $guardada, (string) ($datos['cliente_documento'] ?? ''));
+        $calculo = $reglas['calculo'];
+        if (isset($datos['total_esperado']) && abs((float) $datos['total_esperado'] - $calculo['total']) >= 0.005) {
+            throw ValidationException::withMessages(['total' => 'Los precios o las promociones cambiaron: ahora el total es S/ '.number_format($calculo['total'], 2).'.']);
+        }
+        $totales = TotalesVenta::calcular(array_map(fn ($d, $l) => ['descuento' => $l['descuento']] + $d, $datos['detalles'], $calculo['lineas']));
         $cliente = $this->resolverCliente($datos, $cod, $totales['total']);
-        $cobro = PagosVenta::distribuir($datos['pagos'] ?? [], $totales['total'], $this->formasPago());
+        $formas = $this->formasPago();
+        $cobro = PagosVenta::distribuir($datos['pagos'] ?? [], $totales['total'], $formas);
+
+        $credito = round(collect($cobro['pagos'])->filter(fn ($p) => $formas[$p['forma_pago_id']]['credito'])->sum('aplicado'), 2);
+        $motivos = $reglas['motivos'];
+        if ($credito > 0) {
+            if ($cliente['numero_documento'] === '') {
+                throw ValidationException::withMessages(['cliente_documento' => 'Para vender al crédito indica el DNI o RUC del cliente.']);
+            }
+            $registrado = Cliente::deEmpresa($ruc)->where('numero_documento', $cliente['numero_documento'])->first();
+            // El crédito es del cliente registrado: el nombre que ve quien autoriza no lo escribe la caja.
+            if ($registrado) {
+                $cliente['razon_social'] = $registrado->razon_social;
+            }
+            if ($motivo = ReglasVenta::motivoCredito($ruc, $registrado, $cliente['razon_social'], $credito)) {
+                $motivos[] = ['tipo' => 'credito', 'detalle' => $motivo];
+            }
+        }
+        $autorizadoPor = $motivos ? Autorizador::exigir($user, array_column($motivos, 'detalle'), $request->pin) : null;
 
         $clave = $request->clave;
+        $huella = $this->huella($request);
         try {
-            $resultado = DB::transaction(function () use ($clave, $datos, $ruc, $user, $cod, $serie, $totales, $cliente, $articulos, $cobro, $turno, $sinStock) {
+            $resultado = DB::transaction(function () use ($clave, $huella, $datos, $ruc, $user, $cod, $serie, $totales, $cliente, $articulos, $cobro, $turno, $sinStock, $calculo, $reglas, $motivos, $autorizadoPor, $credito, $guardada) {
                 // El cierre de caja bloquea esta misma fila: la venta entra completa o el turno ya cerró.
                 if (! CajaTurno::whereKey($turno->id)->where('estado', CajaTurno::ABIERTO)->lockForUpdate()->exists()) {
                     throw ValidationException::withMessages(['turno' => 'El turno se acaba de cerrar. Abre uno nuevo para vender.']);
@@ -148,6 +183,11 @@ class VentasController extends Controller
                 $numero = (string) SerieDocumento::siguienteCorrelativo($ruc, $cod, $serie);
 
                 $this->validarStock($ruc, $datos['almacen_id'], $datos['detalles'], $articulos, $sinStock);
+
+                // Otra caja pudo cobrar esta misma venta en espera mientras tanto.
+                if ($guardada && ! VentaGuardada::whereKey($guardada->id)->where('estado', VentaGuardada::ABIERTA)->lockForUpdate()->exists()) {
+                    throw ValidationException::withMessages(['venta_guardada_id' => 'Esta venta guardada ya se cobró o se descartó en otra caja.']);
+                }
 
                 $idCliente = null;
                 if ($cliente['numero_documento'] !== '') {
@@ -173,7 +213,7 @@ class VentasController extends Controller
                     'FEMI_VENTA' => $ahora->format('Y-m-d'),
                     'HORAEMISION' => $ahora->format('H:i:s'),
                     'TNETO_VENTA' => $totales['neto'],
-                    'TDES_VENTA' => 0,
+                    'TDES_VENTA' => $calculo['descuento'],
                     'IMPU_VENTA' => $totales['igv'],
                     'TOTAL_VENTA' => $totales['total'],
                     'TCAMB_VENTA' => 1,
@@ -214,7 +254,9 @@ class VentasController extends Controller
                         'PUNI_VENTASD' => $linea['precio_unitario'],
                         'IMPU_VENTASD' => $linea['igv'],
                         'TNETO_VENTASD' => $linea['neto_unitario'],
-                        'TDESC_VENTASD' => 0,
+                        'TDESC_VENTASD' => $linea['descuento'],
+                        'PRECIO_LISTA' => $reglas['precios_lista'][$i],
+                        'PROMOCION' => $calculo['lineas'][$i]['promocion'],
                         'TIMP_VENTASD' => $linea['total'],
                         'ESTA_VENTASD' => '1',
                         'TIP_IGV' => 1,
@@ -280,9 +322,28 @@ class VentasController extends Controller
                     );
                 }
 
+                if ($credito > 0) {
+                    // Con el cliente bloqueado se vuelve a mirar el límite: dos cajas no se lo gastan a la vez.
+                    $fila = Cliente::whereKey($idCliente)->lockForUpdate()->first();
+                    $motivo = ReglasVenta::motivoCredito($ruc, $fila, $cliente['razon_social'], $credito);
+                    if ($motivo && ! in_array('credito', array_column($motivos, 'tipo'), true)) {
+                        throw ValidationException::withMessages(['autorizacion' => [$motivo]]);
+                    }
+                    DB::table('cuentas_cobrar')->insert([
+                        'ruc' => $ruc, 'cliente_id' => $idCliente, 'cod_documento' => $cod, 'serie' => $serie, 'numero' => $numero,
+                        'monto' => $credito, 'saldo' => $credito, 'emitida' => $ahora->toDateString(),
+                        'vence' => $datos['credito_vence'] ?? $ahora->copy()->addDays(30)->toDateString(),
+                        'estado' => 'pendiente', 'created_at' => $ahora, 'updated_at' => $ahora,
+                    ]);
+                }
+                foreach ($motivos as $m) {
+                    Autorizador::registrar($user, $autorizadoPor, $m['tipo'], $m['detalle'], "{$serie}-{$numero}");
+                }
+                $guardada?->update(['estado' => VentaGuardada::USADA, 'venta' => "{$serie}-{$numero}"]);
+
                 if ($clave) {
                     DB::table('ventas_claves')->insert([
-                        'ruc' => $ruc, 'clave' => $clave, 'cod_documento' => $cod, 'serie' => $serie, 'numero' => $numero,
+                        'ruc' => $ruc, 'clave' => $clave, 'huella' => $huella, 'cod_documento' => $cod, 'serie' => $serie, 'numero' => $numero,
                         'total' => $totales['total'], 'recibido' => $cobro['recibido'], 'vuelto' => $cobro['vuelto'], 'created_at' => $ahora,
                     ]);
                 }
@@ -304,8 +365,10 @@ class VentasController extends Controller
                 'seri_venta' => $serie,
                 'nume_venta' => $resultado['numero'],
                 'total_venta' => $totales['total'],
+                'descuento' => $calculo['descuento'],
                 'recibido' => $cobro['recibido'],
                 'vuelto' => $cobro['vuelto'],
+                'credito' => $credito,
             ],
             'warehouse_document_id' => $resultado['warehouse_document_id'],
         ], 201);
@@ -383,8 +446,14 @@ class VentasController extends Controller
             'cliente_fuente' => 'nullable|in:manual,consulta,local',
             'detalles' => 'required|array|min:1|max:200',
             'detalles.*.cod_articulo' => 'required|integer',
-            'detalles.*.cantidad' => 'required|numeric|gt:0|max:999999',
+            'detalles.*.cantidad' => 'required|numeric|decimal:0,4|gt:0|max:999999',
             'detalles.*.precio_unitario' => 'required|numeric|min:0|max:9999999',
+            'detalles.*.precio_editado' => 'nullable|boolean',
+            'detalles.*.descuento' => 'nullable|numeric|min:0|max:9999999',
+            'descuento_global' => 'nullable|numeric|min:0|max:9999999',
+            'total_esperado' => 'nullable|numeric',
+            'credito_vence' => 'nullable|date_format:Y-m-d|after_or_equal:today|before:+2 years',
+            'pin' => 'nullable|string|max:6',
             'pagos' => 'nullable|array|max:6',
             'pagos.*.forma_pago_id' => 'required|integer',
             'pagos.*.monto' => 'required|numeric|gt:0|max:9999999',
@@ -404,11 +473,13 @@ class VentasController extends Controller
             'detalles.*.cantidad.required' => 'Ingresa la cantidad.',
             'detalles.*.cantidad.numeric' => 'La cantidad debe ser un número.',
             'detalles.*.cantidad.gt' => 'La cantidad debe ser mayor que 0.',
+            'detalles.*.cantidad.decimal' => 'Usa como máximo 4 decimales.',
             'detalles.*.cantidad.max' => 'Cantidad demasiado grande.',
             'detalles.*.precio_unitario.required' => 'Ingresa el precio.',
             'detalles.*.precio_unitario.numeric' => 'El precio debe ser un número.',
             'detalles.*.precio_unitario.min' => 'El precio no puede ser negativo.',
             'detalles.*.precio_unitario.max' => 'Precio demasiado grande.',
+            'credito_vence.*' => 'La fecha de pago del crédito no es válida.',
             'pagos.max' => 'Máximo 6 formas de pago por venta.',
             'pagos.*.forma_pago_id.required' => 'Elige la forma de pago.',
             'pagos.*.monto.required' => 'Ingresa el monto.',
@@ -442,7 +513,7 @@ class VentasController extends Controller
             $articulos = DB::table('articulos as a')
                 ->leftJoin('unidadmedida as u', 'u.codunidad', '=', 'a.codunidad')
                 ->where('a.ruc', $ruc)->where('a.estado', 1)->whereIn('a.codarticulo', $codigos)
-                ->get(['a.codarticulo', 'a.codigo', 'a.nombrearticulo', 'a.codunidad', 'u.siglasunat'])
+                ->get(['a.codarticulo', 'a.codigo', 'a.nombrearticulo', 'a.codunidad', 'a.codfamilia', 'u.siglasunat'])
                 ->keyBy('codarticulo')->all();
             foreach ($request->input('detalles', []) as $i => $det) {
                 if (is_numeric($det['cod_articulo'] ?? null) && ! isset($articulos[(int) $det['cod_articulo']])) {
@@ -457,6 +528,8 @@ class VentasController extends Controller
             'cod_articulo' => (int) $d['cod_articulo'],
             'cantidad' => (float) $d['cantidad'],
             'precio_unitario' => round((float) $d['precio_unitario'], 4),
+            'precio_editado' => (bool) ($d['precio_editado'] ?? true),
+            'descuento' => round((float) ($d['descuento'] ?? 0), 2),
         ], $datos['detalles']));
 
         return [$datos, $articulos];
@@ -492,6 +565,31 @@ class VentasController extends Controller
         ];
     }
 
+    /** Qué se está cobrando, sin el PIN: un reintento es el mismo cobro solo si nada cambió. */
+    private function huella(Request $request): string
+    {
+        $n = fn ($v) => round((float) $v, 4);
+
+        return hash('sha256', json_encode([
+            (string) $request->cod_documento, (int) $request->almacen_id, DocumentoIdentidad::limpiar($request->cliente_documento), $n($request->descuento_global),
+            array_map(fn ($d) => [(int) ($d['cod_articulo'] ?? 0), $n($d['cantidad'] ?? 0), $n($d['precio_unitario'] ?? 0), $n($d['descuento'] ?? 0)], (array) $request->input('detalles', [])),
+            array_map(fn ($p) => [(int) ($p['forma_pago_id'] ?? 0), $n($p['monto'] ?? 0)], (array) $request->input('pagos', [])),
+        ]));
+    }
+
+    private function ventaGuardada(string $ruc, $id): ?VentaGuardada
+    {
+        if (! $id) {
+            return null;
+        }
+        $guardada = VentaGuardada::where('ruc', $ruc)->whereKey((int) $id)->first();
+        if ($guardada?->estado !== VentaGuardada::ABIERTA) {
+            throw ValidationException::withMessages(['venta_guardada_id' => 'Esta venta guardada ya se cobró o se descartó en otra caja.']);
+        }
+
+        return $guardada;
+    }
+
     /** Venta ya registrada con esa clave, o null si aún no existe. */
     private function ventaDeClave(string $ruc, ?string $clave, Request $request): ?JsonResponse
     {
@@ -499,10 +597,13 @@ class VentasController extends Controller
         if (! $v) {
             return null;
         }
-        $pedido = round(collect($request->input('detalles', []))->sum(fn ($d) => round((float) ($d['cantidad'] ?? 0) * (float) ($d['precio_unitario'] ?? 0), 2)), 2);
-        if (abs($pedido - (float) $v->total) >= 0.01) {
+        $cuenta = DB::table('cuentas_cobrar')->where('ruc', $ruc)->where('cod_documento', $v->cod_documento)
+            ->where('serie', $v->serie)->where('numero', $v->numero)->value('monto');
+        $descuento = DB::table('ventas')->where('RUCEMPRESA', $ruc)->where('COD_DOCUMENTO', $v->cod_documento)
+            ->where('SERI_VENTA', $v->serie)->where('NUME_VENTA', $v->numero)->value('TDES_VENTA');
+        if ($v->huella !== $this->huella($request)) {
             throw ValidationException::withMessages(['clave' => 'El cobro anterior sí quedó registrado: '.TipoComprobante::nombre($v->cod_documento)
-                ." {$v->serie}-{$v->numero} por S/ ".number_format((float) $v->total, 2).'. Quita esos productos y cobra solo lo que falte.']);
+                ." {$v->serie}-{$v->numero} por S/ ".number_format((float) $v->total, 2).'. Vacía esta venta; si falta algo, cóbralo aparte.']);
         }
 
         return response()->json([
@@ -510,7 +611,8 @@ class VentasController extends Controller
             'message' => TipoComprobante::nombre($v->cod_documento)." {$v->serie}-{$v->numero} ya estaba registrada",
             'venta' => [
                 'cod_documento' => $v->cod_documento, 'seri_venta' => $v->serie, 'nume_venta' => $v->numero,
-                'total_venta' => (float) $v->total, 'recibido' => (float) $v->recibido, 'vuelto' => (float) $v->vuelto,
+                'total_venta' => (float) $v->total, 'descuento' => (float) $descuento,
+                'recibido' => (float) $v->recibido, 'vuelto' => (float) $v->vuelto, 'credito' => (float) $cuenta,
             ],
         ]);
     }
@@ -569,10 +671,11 @@ class VentasController extends Controller
         return DB::table('maestroformapago')
             ->where(fn ($q) => $q->whereNull('estado')->orWhere('estado', true))
             ->orderBy('codformapago')
-            ->get(['codformapago', 'descripcion'])
+            ->get(['codformapago', 'descripcion', 'tipocredito'])
             ->mapWithKeys(fn ($f) => [(int) $f->codformapago => [
                 'descripcion' => mb_convert_case(mb_strtolower(trim($f->descripcion)), MB_CASE_TITLE),
                 'efectivo' => mb_strtoupper(trim($f->descripcion)) === 'EFECTIVO',
+                'credito' => (bool) $f->tipocredito,
             ]])
             ->all();
     }

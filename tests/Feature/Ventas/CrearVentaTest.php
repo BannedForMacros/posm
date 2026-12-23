@@ -223,7 +223,8 @@ class CrearVentaTest extends TestCase
     {
         $this->actingAs($this->user)->getJson('/api/ventas/configuracion')
             ->assertOk()
-            ->assertJsonPath('formas_pago.0', ['id' => 1, 'descripcion' => 'Efectivo', 'efectivo' => true])
+            ->assertJsonPath('formas_pago.0', ['id' => 1, 'descripcion' => 'Efectivo', 'efectivo' => true, 'credito' => false])
+            ->assertJsonPath('formas_pago.5.credito', true)
             ->assertJsonPath('formas_pago.2.descripcion', 'Yape');
     }
 

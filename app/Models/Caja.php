@@ -18,6 +18,7 @@ class Caja extends Model
     protected $fillable = [
         'ruc', 'nombre', 'almacen_id', 'lista_precios_id', 'serie_boleta', 'serie_factura', 'serie_ticket',
         'comprobante_defecto', 'fondo_sugerido', 'cierre_ciego', 'vender_sin_stock', 'estado',
+        'descuento_maximo', 'permite_cambiar_precio', 'ancho_ticket', 'imprimir_ticket',
     ];
 
     protected $casts = [
@@ -26,6 +27,10 @@ class Caja extends Model
         'fondo_sugerido' => 'float',
         'cierre_ciego' => 'boolean',
         'vender_sin_stock' => 'boolean',
+        'descuento_maximo' => 'float',
+        'permite_cambiar_precio' => 'boolean',
+        'ancho_ticket' => 'integer',
+        'imprimir_ticket' => 'boolean',
         'estado' => 'boolean',
     ];
 

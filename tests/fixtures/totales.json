@@ -1,0 +1,739 @@
+[
+    {
+        "nombre": "sin descuentos",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 2,
+                "precio": 12.97,
+                "descuento": 0
+            },
+            {
+                "cod_articulo": 2,
+                "codfamilia": "002",
+                "cantidad": 1,
+                "precio": 10.75,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 0,
+                    "promocion": null,
+                    "neto": 25.94
+                },
+                {
+                    "descuento": 0,
+                    "promocion": null,
+                    "neto": 10.75
+                }
+            ],
+            "total": 36.69,
+            "descuento": 0
+        }
+    },
+    {
+        "nombre": "0.95 x 0.30 sin ruido binario",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": null,
+                "cantidad": 0.95,
+                "precio": 0.3,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 0,
+                    "promocion": null,
+                    "neto": 0.29
+                }
+            ],
+            "total": 0.29,
+            "descuento": 0
+        }
+    },
+    {
+        "nombre": "1 x 1.005",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": null,
+                "cantidad": 1,
+                "precio": 1.005,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 0,
+                    "promocion": null,
+                    "neto": 1.01
+                }
+            ],
+            "total": 1.01,
+            "descuento": 0
+        }
+    },
+    {
+        "nombre": "10 % a todo",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 3,
+                "precio": 3.33,
+                "descuento": 0
+            },
+            {
+                "cod_articulo": 2,
+                "codfamilia": "002",
+                "cantidad": 1,
+                "precio": 0.05,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [
+            {
+                "id": 1,
+                "nombre": "10 %",
+                "tipo": "porcentaje",
+                "valor": 10,
+                "lleva": null,
+                "paga": null,
+                "desde": null,
+                "alcance": "todo",
+                "codarticulo": null,
+                "codfamilia": null
+            }
+        ],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 1,
+                    "promocion": "10 %",
+                    "neto": 8.99
+                },
+                {
+                    "descuento": 0.01,
+                    "promocion": "10 %",
+                    "neto": 0.04
+                }
+            ],
+            "total": 9.03,
+            "descuento": 1.01
+        }
+    },
+    {
+        "nombre": "precio especial de un artículo",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 2,
+                "precio": 5,
+                "descuento": 0
+            },
+            {
+                "cod_articulo": 2,
+                "codfamilia": "001",
+                "cantidad": 2,
+                "precio": 5,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [
+            {
+                "id": 1,
+                "nombre": "Oferta",
+                "tipo": "precio",
+                "valor": 3.99,
+                "lleva": null,
+                "paga": null,
+                "desde": null,
+                "alcance": "articulo",
+                "codarticulo": 1,
+                "codfamilia": null
+            }
+        ],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 2.02,
+                    "promocion": "Oferta",
+                    "neto": 7.98
+                },
+                {
+                    "descuento": 0,
+                    "promocion": null,
+                    "neto": 10
+                }
+            ],
+            "total": 17.98,
+            "descuento": 2.02
+        }
+    },
+    {
+        "nombre": "precio especial más caro no sube el precio",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 2,
+                "precio": 5,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [
+            {
+                "id": 1,
+                "nombre": "Mala",
+                "tipo": "precio",
+                "valor": 9,
+                "lleva": null,
+                "paga": null,
+                "desde": null,
+                "alcance": "todo",
+                "codarticulo": null,
+                "codfamilia": null
+            }
+        ],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 0,
+                    "promocion": null,
+                    "neto": 10
+                }
+            ],
+            "total": 10,
+            "descuento": 0
+        }
+    },
+    {
+        "nombre": "3x2 con 7 unidades",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 7,
+                "precio": 2.5,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [
+            {
+                "id": 1,
+                "nombre": "3x2",
+                "tipo": "lleva_paga",
+                "valor": null,
+                "lleva": 3,
+                "paga": 2,
+                "desde": null,
+                "alcance": "todo",
+                "codarticulo": null,
+                "codfamilia": null
+            }
+        ],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 5,
+                    "promocion": "3x2",
+                    "neto": 12.5
+                }
+            ],
+            "total": 12.5,
+            "descuento": 5
+        }
+    },
+    {
+        "nombre": "3x2 no aplica a peso",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 3.5,
+                "precio": 2.5,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [
+            {
+                "id": 1,
+                "nombre": "3x2",
+                "tipo": "lleva_paga",
+                "valor": null,
+                "lleva": 3,
+                "paga": 2,
+                "desde": null,
+                "alcance": "todo",
+                "codarticulo": null,
+                "codfamilia": null
+            }
+        ],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 0,
+                    "promocion": null,
+                    "neto": 8.75
+                }
+            ],
+            "total": 8.75,
+            "descuento": 0
+        }
+    },
+    {
+        "nombre": "por cantidad: no llega",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 5,
+                "precio": 2,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [
+            {
+                "id": 1,
+                "nombre": "Mayorista",
+                "tipo": "por_cantidad",
+                "valor": 15,
+                "lleva": null,
+                "paga": null,
+                "desde": 6,
+                "alcance": "todo",
+                "codarticulo": null,
+                "codfamilia": null
+            }
+        ],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 0,
+                    "promocion": null,
+                    "neto": 10
+                }
+            ],
+            "total": 10,
+            "descuento": 0
+        }
+    },
+    {
+        "nombre": "por cantidad: justo",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 6,
+                "precio": 2,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [
+            {
+                "id": 1,
+                "nombre": "Mayorista",
+                "tipo": "por_cantidad",
+                "valor": 15,
+                "lleva": null,
+                "paga": null,
+                "desde": 6,
+                "alcance": "todo",
+                "codarticulo": null,
+                "codfamilia": null
+            }
+        ],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 1.8,
+                    "promocion": "Mayorista",
+                    "neto": 10.2
+                }
+            ],
+            "total": 10.2,
+            "descuento": 1.8
+        }
+    },
+    {
+        "nombre": "gana la mejor de familia",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 3,
+                "precio": 10,
+                "descuento": 0
+            },
+            {
+                "cod_articulo": 2,
+                "codfamilia": "002",
+                "cantidad": 3,
+                "precio": 10,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [
+            {
+                "id": 1,
+                "nombre": "5 %",
+                "tipo": "porcentaje",
+                "valor": 5,
+                "lleva": null,
+                "paga": null,
+                "desde": null,
+                "alcance": "todo",
+                "codarticulo": null,
+                "codfamilia": null
+            },
+            {
+                "id": 2,
+                "nombre": "3x2 cocina",
+                "tipo": "lleva_paga",
+                "valor": null,
+                "lleva": 3,
+                "paga": 2,
+                "desde": null,
+                "alcance": "familia",
+                "codarticulo": null,
+                "codfamilia": "001"
+            }
+        ],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 10,
+                    "promocion": "3x2 cocina",
+                    "neto": 20
+                },
+                {
+                    "descuento": 1.5,
+                    "promocion": "5 %",
+                    "neto": 28.5
+                }
+            ],
+            "total": 48.5,
+            "descuento": 11.5
+        }
+    },
+    {
+        "nombre": "empate: la de menor id",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 1,
+                "precio": 10,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [
+            {
+                "id": 9,
+                "nombre": "B",
+                "tipo": "porcentaje",
+                "valor": 10,
+                "lleva": null,
+                "paga": null,
+                "desde": null,
+                "alcance": "todo",
+                "codarticulo": null,
+                "codfamilia": null
+            },
+            {
+                "id": 4,
+                "nombre": "A",
+                "tipo": "precio",
+                "valor": 9,
+                "lleva": null,
+                "paga": null,
+                "desde": null,
+                "alcance": "todo",
+                "codarticulo": null,
+                "codfamilia": null
+            }
+        ],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 1,
+                    "promocion": "A",
+                    "neto": 9
+                }
+            ],
+            "total": 9,
+            "descuento": 1
+        }
+    },
+    {
+        "nombre": "el descuento manual reemplaza la promoción",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 1,
+                "precio": 10,
+                "descuento": 1.5
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [
+            {
+                "id": 1,
+                "nombre": "20 %",
+                "tipo": "porcentaje",
+                "valor": 20,
+                "lleva": null,
+                "paga": null,
+                "desde": null,
+                "alcance": "todo",
+                "codarticulo": null,
+                "codfamilia": null
+            }
+        ],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 1.5,
+                    "promocion": null,
+                    "neto": 8.5
+                }
+            ],
+            "total": 8.5,
+            "descuento": 1.5
+        }
+    },
+    {
+        "nombre": "descuento manual mayor al bruto se topa",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 1,
+                "precio": 10,
+                "descuento": 15
+            }
+        ],
+        "descuento_global": 0,
+        "promociones": [],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 10,
+                    "promocion": null,
+                    "neto": 0
+                }
+            ],
+            "total": 0,
+            "descuento": 10
+        }
+    },
+    {
+        "nombre": "global 10 entre tres iguales",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": null,
+                "cantidad": 1,
+                "precio": 10,
+                "descuento": 0
+            },
+            {
+                "cod_articulo": 2,
+                "codfamilia": null,
+                "cantidad": 1,
+                "precio": 10,
+                "descuento": 0
+            },
+            {
+                "cod_articulo": 3,
+                "codfamilia": null,
+                "cantidad": 1,
+                "precio": 10,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 10,
+        "promociones": [],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 3.34,
+                    "promocion": null,
+                    "neto": 6.66
+                },
+                {
+                    "descuento": 3.33,
+                    "promocion": null,
+                    "neto": 6.67
+                },
+                {
+                    "descuento": 3.33,
+                    "promocion": null,
+                    "neto": 6.67
+                }
+            ],
+            "total": 20,
+            "descuento": 10
+        }
+    },
+    {
+        "nombre": "global de 1 céntimo",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": null,
+                "cantidad": 1,
+                "precio": 3,
+                "descuento": 0
+            },
+            {
+                "cod_articulo": 2,
+                "codfamilia": null,
+                "cantidad": 1,
+                "precio": 3,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 0.01,
+        "promociones": [],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 0.01,
+                    "promocion": null,
+                    "neto": 2.99
+                },
+                {
+                    "descuento": 0,
+                    "promocion": null,
+                    "neto": 3
+                }
+            ],
+            "total": 5.99,
+            "descuento": 0.01
+        }
+    },
+    {
+        "nombre": "global sobre promoción y manual",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": "001",
+                "cantidad": 3,
+                "precio": 3.33,
+                "descuento": 0
+            },
+            {
+                "cod_articulo": 2,
+                "codfamilia": "002",
+                "cantidad": 2,
+                "precio": 7.15,
+                "descuento": 1.1
+            },
+            {
+                "cod_articulo": 3,
+                "codfamilia": null,
+                "cantidad": 0.755,
+                "precio": 12.6,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 3.47,
+        "promociones": [
+            {
+                "id": 1,
+                "nombre": "3x2",
+                "tipo": "lleva_paga",
+                "valor": null,
+                "lleva": 3,
+                "paga": 2,
+                "desde": null,
+                "alcance": "articulo",
+                "codarticulo": 1,
+                "codfamilia": null
+            }
+        ],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 4.12,
+                    "promocion": "3x2",
+                    "neto": 5.87
+                },
+                {
+                    "descuento": 2.66,
+                    "promocion": null,
+                    "neto": 11.64
+                },
+                {
+                    "descuento": 1.12,
+                    "promocion": null,
+                    "neto": 8.39
+                }
+            ],
+            "total": 25.9,
+            "descuento": 7.9
+        }
+    },
+    {
+        "nombre": "global por el total",
+        "lineas": [
+            {
+                "cod_articulo": 1,
+                "codfamilia": null,
+                "cantidad": 1,
+                "precio": 3.35,
+                "descuento": 0
+            },
+            {
+                "cod_articulo": 2,
+                "codfamilia": null,
+                "cantidad": 2,
+                "precio": 1.15,
+                "descuento": 0
+            }
+        ],
+        "descuento_global": 5.65,
+        "promociones": [],
+        "esperado": {
+            "lineas": [
+                {
+                    "descuento": 3.35,
+                    "promocion": null,
+                    "neto": 0
+                },
+                {
+                    "descuento": 2.3,
+                    "promocion": null,
+                    "neto": 0
+                }
+            ],
+            "total": 0,
+            "descuento": 5.65
+        }
+    }
+]

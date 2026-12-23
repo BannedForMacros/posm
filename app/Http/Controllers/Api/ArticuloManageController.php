@@ -99,6 +99,18 @@ class ArticuloManageController extends Controller
 
         $datos = $this->validar($request, $ruc, $articulo);
 
+        // La familia y la unidad deciden el precio y las promociones: no las cambia quien vende.
+        if (! $request->user()->administraEmpresaActiva()) {
+            $actual = ['codfamilia' => $articulo->codfamilia, 'codsubfamilia' => $articulo->codsubfamilia, 'codunidad' => $articulo->codunidad ?? 1, 'estado' => $articulo->estado];
+            foreach ($actual as $campo => $valor) {
+                if (array_key_exists($campo, $datos) && $datos[$campo] !== null && (string) $datos[$campo] !== (string) $valor) {
+                    $msg = 'Solo quien administra cambia la familia, la unidad o el estado de un artículo.';
+
+                    return response()->json(['message' => $msg, 'errors' => [$campo => [$msg]]], 403);
+                }
+            }
+        }
+
         $articulo->fill($datos);
         if (array_key_exists('codigo', $datos) && $datos['codigo'] === null) {
             $articulo->codigo = $articulo->getOriginal('codigo'); // vacío = conservar el actual
@@ -120,6 +132,7 @@ class ArticuloManageController extends Controller
     // DELETE /api/articulos-manage/{codarticulo} — baja lógica (estado = 0).
     public function destroy($codarticulo): JsonResponse
     {
+        abort_unless(auth()->user()->administraEmpresaActiva(), 403, 'Solo quien administra elimina artículos.');
         $articulo = $this->buscar($codarticulo);
         if (! $articulo) {
             return response()->json(['message' => 'Artículo no encontrado'], 404);

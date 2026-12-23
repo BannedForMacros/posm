@@ -8,9 +8,10 @@ const TECLAS = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', 'borrar']
 /** Evita que tocar un botón le quite el foco al monto: así Enter siempre confirma. */
 export const sinRobarFoco = (e) => e.preventDefault();
 
-const TecladoNumerico = ({ onTecla, className }) => (
+/** @param sinPunto para códigos: solo dígitos */
+const TecladoNumerico = ({ onTecla, sinPunto = false, className }) => (
   <div className={cn('grid grid-cols-3 gap-2', className)} role="group" aria-label="Teclado numérico">
-    {TECLAS.map((t) => (
+    {TECLAS.map((t) => (sinPunto && t === '.' ? <span key={t} /> : (
       <button
         key={t}
         type="button"
@@ -24,7 +25,7 @@ const TecladoNumerico = ({ onTecla, className }) => (
       >
         {t === 'borrar' ? <Delete className="h-6 w-6" /> : t}
       </button>
-    ))}
+    )))}
   </div>
 );
 

@@ -9,7 +9,7 @@ import { foco } from './Dialogo';
 import VentaRegistrada from './VentaRegistrada';
 
 const CarritoMovil = ({ abierto, onAbrir, onCerrar, ...carrito }) => {
-  const { lineas, total, venta, onCerrarVenta, onCobrar } = carrito;
+  const { lineas, calculo, venta, onImprimir, onCerrarVenta, onCobrar } = carrito;
   const cerrarRef = useRef(null);
   const unidades = lineas.reduce((n, l) => n + (l.articulo.por_medida ? 1 : l.cantidad), 0);
 
@@ -19,7 +19,7 @@ const CarritoMovil = ({ abierto, onAbrir, onCerrar, ...carrito }) => {
     <>
       {venta && !lineas.length && (
         <div className="shrink-0 border-t-4 border-green-700 bg-white shadow-[0_-8px_24px_rgb(2_6_23/0.12)]">
-          <VentaRegistrada venta={venta} onCerrar={onCerrarVenta} className="py-4" />
+          <VentaRegistrada venta={venta} onImprimir={onImprimir} onCerrar={onCerrarVenta} className="py-4" />
         </div>
       )}
       <div className="flex shrink-0 gap-2 border-t border-slate-300 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
@@ -29,7 +29,7 @@ const CarritoMovil = ({ abierto, onAbrir, onCerrar, ...carrito }) => {
         </button>
         <button type="button" onClick={lineas.length ? onCobrar : onAbrir}
           className={cn('h-14 flex-1 rounded-xl text-xl font-bold tabular-nums', lineas.length ? 'bg-marca-600 text-white active:bg-marca-700' : 'bg-slate-200 text-slate-600', foco)}>
-          {lineas.length ? `Cobrar ${formatoSoles(total)}` : 'Venta vacía'}
+          {lineas.length ? `Cobrar ${formatoSoles(calculo.total)}` : 'Venta vacía'}
         </button>
       </div>
       <AnimatePresence>

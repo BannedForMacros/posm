@@ -6,7 +6,7 @@ const esEditable = (el) => el instanceof HTMLElement && (el.isContentEditable ||
 
 /**
  * Atajos y lector de código de barras. Lo que se teclea sin un campo activo va a la búsqueda.
- * @param acciones { F2, F4, F9, Escape, Enter } — Enter solo si no hay nada enfocado
+ * @param acciones { F2, F4, F6, F8, F9, Escape, Enter } — Enter solo si no hay nada enfocado
  * @param bloqueado hay un diálogo abierto: solo se anulan las teclas F del navegador
  * @returns tomarLectura(e): código leído por el escáner si el Enter cierra una ráfaga, o null
  */
@@ -19,13 +19,14 @@ export default function useTecladoGlobal({ activo, bloqueado, busquedaRef, accio
     const alPulsar = (e) => {
       const { activo: on, bloqueado: dialogo, acciones: acc } = ref.current;
       if (!on || e.isComposing) return;
-      if (['F2', 'F4', 'F9'].includes(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (/^F\d+$/.test(e.key) && acc[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         if (!dialogo && !e.repeat) acc[e.key]?.();
         return;
       }
       if (dialogo || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') {
+        if (e.target.closest?.('[role=menu]')) return; // solo cierra el menú
         acc.Escape?.();
         return;
       }

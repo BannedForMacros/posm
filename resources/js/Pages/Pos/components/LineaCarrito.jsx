@@ -2,17 +2,23 @@ import React, { memo, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { formatoCantidad, formatoSoles } from '@/Pages/Ventas/utils/venta';
-import { siglaUnidad, subtotal } from '../utils/pos';
+import { siglaUnidad } from '../utils/pos';
+import { PORCENTAJE } from '../utils/precios';
 import { sinRobarFoco } from './TecladoNumerico';
 
 const paso =
   'flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-900 transition-[background-color,transform] duration-100 hover:bg-slate-100 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-600';
 
-/** @param toque cambia cada vez que se toca esta línea: la trae a la vista y la resalta */
-const LineaCarrito = ({ linea, error, toque, onSumar, onRestar, onEditar }) => {
-  const { articulo: a, cantidad, precio_unitario: precio } = linea;
+/**
+ * @param importe lo que da calcularVenta para esta línea
+ * @param toque   cambia cada vez que se toca esta línea: la trae a la vista y la resalta
+ */
+const LineaCarrito = ({ linea, importe, error, toque, onSumar, onRestar, onEditar }) => {
+  const { articulo: a, cantidad, precio_unitario: precio, descuento } = linea;
   const ref = useRef(null);
   const sigla = siglaUnidad(a);
+  const rebaja = importe.descuentoPromocion + importe.descuentoLinea;
+  const motivo = importe.promocion ?? linea.promocion ?? (descuento?.tipo === PORCENTAJE ? `Descuento ${descuento.valor} %` : 'Descuento');
 
   useEffect(() => {
     if (toque) ref.current?.scrollIntoView({ block: 'nearest' });
@@ -28,7 +34,7 @@ const LineaCarrito = ({ linea, error, toque, onSumar, onRestar, onEditar }) => {
         <button
           type="button"
           onClick={() => onEditar(linea)}
-          aria-label={`Cambiar cantidad o precio de ${a.nombre}`}
+          aria-label={`Cambiar cantidad, precio o descuento de ${a.nombre}`}
           className="min-h-11 min-w-0 flex-1 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-600"
         >
           <span className="line-clamp-2 break-words text-[15px] font-semibold leading-snug text-slate-950">{a.nombre}</span>
@@ -38,7 +44,10 @@ const LineaCarrito = ({ linea, error, toque, onSumar, onRestar, onEditar }) => {
           </span>
         </button>
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <span className="text-base font-bold tabular-nums text-slate-950">{formatoSoles(subtotal(linea))}</span>
+          <span className="whitespace-nowrap text-base font-bold tabular-nums text-slate-950">
+            {rebaja > 0 && <s className="mr-1.5 text-[15px] font-medium text-slate-500">{formatoSoles(importe.bruto)}</s>}
+            {formatoSoles(importe.subtotal)}
+          </span>
           <div className="flex items-center">
             <button type="button" onMouseDown={sinRobarFoco} onClick={() => onRestar(linea)} className={paso}
               aria-label={cantidad <= 1 ? `Quitar ${a.nombre}` : `Restar uno a ${a.nombre}`}>
@@ -54,6 +63,11 @@ const LineaCarrito = ({ linea, error, toque, onSumar, onRestar, onEditar }) => {
           </div>
         </div>
       </div>
+      {rebaja > 0 && (
+        <p className="relative mt-0.5 flex justify-between gap-3 text-[15px] font-medium tabular-nums text-green-700">
+          <span className="min-w-0 truncate">{motivo}</span><span className="whitespace-nowrap">−{formatoSoles(rebaja)}</span>
+        </p>
+      )}
       {error && <p className="relative mt-1 text-[15px] font-medium text-red-700" role="alert">{error}</p>}
     </li>
   );

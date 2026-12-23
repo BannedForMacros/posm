@@ -1,5 +1,6 @@
 // Reglas del punto de venta que no dependen de React.
 import { BOLETA, FACTURA, buscarEnCatalogo, errorDocumento, formatoCantidad, formatoSoles, redondear2 } from '../../Ventas/utils/venta.js';
+import { descuentoValido, mismoDescuento } from './precios.js';
 
 export const MAS_VENDIDOS = 'mas-vendidos';
 export const TODOS = 'todos';
@@ -26,7 +27,7 @@ export const familiasDe = (catalogo) => {
   const mapa = new Map();
   let sueltos = false;
   catalogo.forEach((a) => {
-    if (a.codfamilia) mapa.set(a.codfamilia, a.familia);
+    if (a.familia) mapa.set(a.codfamilia, a.familia);
     else sueltos = true;
   });
   const familias = [...mapa].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, nombre]) => ({ id, nombre }));
@@ -39,7 +40,7 @@ export const codigosMasVendidos = (catalogo) =>
 
 export const filtrarFamilia = (catalogo, grupo, masVendidos) => {
   if (grupo === TODOS) return catalogo;
-  if (grupo === SIN_FAMILIA) return catalogo.filter((a) => !a.codfamilia);
+  if (grupo === SIN_FAMILIA) return catalogo.filter((a) => !a.familia);
   if (grupo === MAS_VENDIDOS) {
     const porId = new Map(catalogo.map((a) => [a.codarticulo, a]));
     return masVendidos.map((c) => porId.get(c)).filter(Boolean);
@@ -84,7 +85,21 @@ export const nuevaLinea = (articulo, cantidad, precio = null) => ({
 export const sumarLinea = (lineas, articulo, cantidad, precio = null) => {
   const actual = lineas.find((l) => l.articulo.codarticulo === articulo.codarticulo);
   if (!actual) return [...lineas, nuevaLinea(articulo, cantidad, precio)];
-  return lineas.map((l) => (l === actual ? { ...l, cantidad: redondear4(l.cantidad + cantidad) } : l));
+  return lineas.map((l) => (l === actual ? cambiarLinea(l, { cantidad: redondear4(l.cantidad + cantidad) }) : l));
+};
+
+/**
+ * Cambia una línea. La promoción que una cotización dejó fija vale para esa cantidad: si cambia,
+ * se vuelven a mirar las promociones de hoy.
+ */
+export const cambiarLinea = (l, { cantidad = l.cantidad, precio = l.precio_unitario, descuento = l.descuento ?? null }) => {
+  const nueva = {
+    ...l, cantidad, precio_unitario: precio, descuento, precioEditado: precio !== Number(l.articulo.precio),
+    cotizado: Boolean(l.cotizado) && precio === l.precio_unitario,
+  };
+  const igual = mismoDescuento(descuento, l.descuento);
+  if (!l.promocion || (igual && cantidad === l.cantidad)) return nueva;
+  return { ...nueva, promocion: null, descuento: igual ? null : descuento };
 };
 
 /** Motivo por el que esa cantidad no se puede vender, o null. */
@@ -95,8 +110,6 @@ export const errorStock = (articulo, cantidad, venderSinStock) => {
   const unidad = siglaUnidad(articulo);
   return `Solo hay ${formatoCantidad(articulo.stock)}${unidad ? ` ${unidad}` : ''} de ${articulo.nombre}.`;
 };
-
-export const subtotal = (l) => redondear2(l.cantidad * l.precio_unitario);
 
 /**
  * Pone al día las líneas con el catálogo recién leído. No cambia cantidades: si el stock ya no
@@ -112,6 +125,10 @@ export const revalidarLineas = (lineas, catalogo) => {
       avisos.push(`${l.articulo.nombre} ya no está a la venta y se quitó.`);
       return;
     }
+    if (l.cotizado) {
+      nuevas.push({ ...l, articulo: art, precioEditado: Number(l.precio_unitario) !== Number(art.precio) });
+      return;
+    }
     const conserva = l.precioEditado || !tienePrecio(art.precio);
     if (!conserva && Number(art.precio) !== Number(l.precio_unitario)) {
       avisos.push(`${art.nombre} ahora cuesta ${formatoSoles(art.precio)}.`);
@@ -121,10 +138,10 @@ export const revalidarLineas = (lineas, catalogo) => {
   return { lineas: nuevas, avisos };
 };
 
-/** Lee un carrito guardado; cualquier dato roto se descarta. */
 /** crypto.randomUUID no existe si se entra por http desde otra computadora de la red. */
 export const nuevaClave = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 
+/** Lee un carrito guardado; cualquier dato roto se descarta. */
 export const leerGuardado = (texto) => {
   try {
     const g = JSON.parse(texto);
@@ -132,7 +149,11 @@ export const leerGuardado = (texto) => {
       (l) => l?.articulo?.codarticulo && Number(l.cantidad) > 0 && Number.isFinite(Number(l.precio_unitario))
     );
     if (!lineas.length) return null;
-    return { lineas, tipo: g.tipo ?? null, cliente: { ...CLIENTE_VACIO, ...g.cliente }, incierta: Number(g.incierta) || null, clave: g.clave ?? null };
+    return {
+      lineas: lineas.map((l) => ({ ...l, descuento: descuentoValido(l.descuento) })),
+      tipo: g.tipo ?? null, cliente: { ...CLIENTE_VACIO, ...g.cliente }, incierta: Number(g.incierta) || null, clave: g.clave ?? null,
+      descuento: descuentoValido(g.descuento), guardada: g.guardada?.id ? g.guardada : null,
+    };
   } catch {
     return null;
   }
@@ -141,8 +162,9 @@ export const leerGuardado = (texto) => {
 // ---- Cliente ----
 
 /** Por qué el comprobante necesita (otros) datos del cliente, o null si puede cobrarse. */
-export const faltaCliente = (tipo, cliente, total, montoBoleta) => {
+export const faltaCliente = (tipo, cliente, total, montoBoleta, aCredito = false) => {
   const doc = cliente.cliente_documento;
+  if (aCredito && !doc) return 'Para vender al crédito se necesita el DNI o RUC del cliente.';
   if (tipo === FACTURA && !doc) return 'La factura necesita el RUC del cliente.';
   const error = errorDocumento(doc, tipo);
   if (error) return error;
@@ -177,8 +199,8 @@ export const elegirForma = (pagos, activoId, forma, falta) => {
   const misma = Number(activo.forma_pago_id) === Number(forma.id);
   if (falta > 0) {
     const existente = pagos.find((p) => Number(p.forma_pago_id) === Number(forma.id));
-    // Dos tarjetas son dos pagos; dos veces efectivo es el mismo.
-    if ((existente && forma.efectivo) || pagos.length >= MAX_PAGOS) return { pagos, activoId: existente?.id ?? activo.id };
+    // Dos tarjetas son dos pagos; dos veces efectivo (o crédito) es el mismo.
+    if ((existente && (forma.efectivo || forma.credito)) || pagos.length >= MAX_PAGOS) return { pagos, activoId: existente?.id ?? activo.id };
     const nuevo = crearPago(forma.id, falta.toFixed(2));
     return { pagos: [...pagos.filter((p) => Number(p.monto) > 0), nuevo], activoId: nuevo.id };
   }
@@ -190,6 +212,12 @@ export const elegirForma = (pagos, activoId, forma, falta) => {
 export const quitarPago = (pagos, id) => {
   const quedan = pagos.filter((p) => p.id !== id);
   return quedan.length === 1 ? [{ ...quedan[0], monto: '' }] : quedan;
+};
+
+/** 'AAAA-MM-DD' más unos días, sin que la zona horaria corra la fecha. */
+export const sumarDias = (iso, dias) => {
+  const [a, m, d] = String(iso).split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10);
 };
 
 // ---- Teclado en pantalla ----

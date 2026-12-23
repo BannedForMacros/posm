@@ -10,21 +10,24 @@ export default function useCatalogo({ turnoId, almacenId, listaId }) {
   const pedido = useRef(0);
   const primera = useRef(true);
 
+  /** @returns true si se pudo leer */
   const recargar = useCallback(async () => {
-    if (!turnoId || !almacenId) return;
+    if (!turnoId || !almacenId) return false;
     const n = ++pedido.current;
     setError(false);
     try {
       const datos = await getJson(`/api/ventas/catalogo?lista_precios_id=${listaId ?? ''}&almacen_id=${almacenId}`);
-      if (n !== pedido.current) return;
+      if (n !== pedido.current) return true;
       // El orden se fija al empezar: si cambiara tras cada venta, los productos saltarían de sitio.
       if (primera.current) {
         setMasVendidos(codigosMasVendidos(datos));
         primera.current = false;
       }
       setCatalogo(datos);
+      return true;
     } catch {
       if (n === pedido.current) setError(true);
+      return false;
     }
   }, [turnoId, almacenId, listaId]);
 

@@ -6,22 +6,31 @@ import { Printer, RefreshCw, TriangleAlert } from 'lucide-react';
 import AperturaCaja from '@/Pages/Caja/components/AperturaCaja';
 import CierreModal from '@/Pages/Caja/components/CierreModal';
 import MovimientoModal from '@/Pages/Caja/components/MovimientoModal';
-import { calcularTotales } from '@/Pages/Ventas/utils/venta';
 import Aviso from './components/Aviso';
 import BarraSuperior from './components/BarraSuperior';
 import Carrito from './components/Carrito';
 import CarritoMovil from './components/CarritoMovil';
+import CarritoOcupado from './components/CarritoOcupado';
 import Catalogo from './components/Catalogo';
 import ClienteDialogo from './components/ClienteDialogo';
 import CobroDialogo from './components/CobroDialogo';
+import DescuentoDialogo from './components/DescuentoDialogo';
 import { Boton } from './components/Dialogo';
+import GuardadasDialogo from './components/GuardadasDialogo';
+import GuardarDialogo from './components/GuardarDialogo';
 import LineaDialogo from './components/LineaDialogo';
+import PinDialogo from './components/PinDialogo';
 import useCarrito from './hooks/useCarrito';
 import useCatalogo from './hooks/useCatalogo';
+import useEnEspera from './hooks/useEnEspera';
 import useEsAncho from './hooks/useEsAncho';
+import usePermiso from './hooks/usePermiso';
 import useTecladoGlobal from './hooks/useTecladoGlobal';
 import { MAX_LINEAS, nuevaClave, errorStock, faltaCliente, resolverBusqueda, tienePrecio } from './utils/pos';
-import { getJson, registrarVenta } from './utils/registrarVenta';
+import { COTIZACION, ESPERA, abrirGuardada, contenidoDe, detallesDe, nombreGuardada } from './utils/guardadas';
+import { abrirCotizacion, esCelular, imprimirTicket } from './utils/imprimir';
+import { calcularCarrito } from './utils/precios';
+import { descartarGuardada, getJson, guardarGuardada, leerGuardada, registrarVenta } from './utils/registrarVenta';
 
 const conMouse = () => window.matchMedia('(pointer: fine)').matches;
 let siguienteAviso = 1;
@@ -54,9 +63,11 @@ export default function Pos() {
   const [config, setConfig] = useState(null);
   const [errorConfig, setErrorConfig] = useState(false);
   const [turnoCerrado, setTurnoCerrado] = useState(null);
-  const [dialogo, setDialogo] = useState(null); // { tipo: 'linea'|'cliente'|'cobro'|'movimiento'|'cierre', ... }
+  const [dialogo, setDialogo] = useState(null); // { tipo: 'linea'|'descuento'|'cliente'|'cobro'|'guardar'|'guardadas'|'ocupado'|'movimiento'|'cierre', ... }
   const [aviso, setAviso] = useState(null);
   const [venta, setVenta] = useState(null); // última venta registrada, hasta que empieza la siguiente
+  const [ultima, setUltima] = useState(null); // la misma, para reimprimir su ticket mientras se atiende otra
+  const [novedades, setNovedades] = useState([]); // cambios de precio que llegaron con el cobro abierto
   const [busqueda, setBusqueda] = useState('');
   const [toque, setToque] = useState(null);
   const [carritoAbierto, setCarritoAbierto] = useState(false);
@@ -68,12 +79,15 @@ export default function Pos() {
   const avisarError = useCallback((texto) => avisar(texto, { error: true }), [avisar]);
 
   // ---- Datos de la caja ----
+  /** @returns true si se pudo leer */
   const cargarConfig = useCallback(async () => {
     setErrorConfig(false);
     try {
       setConfig(await getJson('/api/ventas/configuracion'));
+      return true;
     } catch {
       setErrorConfig(true);
+      return false;
     }
   }, []);
   useEffect(() => { cargarConfig(); }, [cargarConfig]);
@@ -88,16 +102,21 @@ export default function Pos() {
     turnoId,
     clavePendiente: `pos:carrito:pendiente:${empresaActual?.id}:${auth.user.id}`,
     catalogo,
-    onAvisos: (avisos) => avisarError(avisos.join(' ')),
+    onAvisos: (avisos) => (dialogo?.tipo === 'cobro' ? setNovedades(avisos) : avisarError(avisos.join(' '))),
   });
-  const { lineas, cliente } = carrito;
+  const { lineas, cliente, guardada } = carrito;
+  const enEspera = useEnEspera(Boolean(turnoId));
+  const permiso = usePermiso();
 
   // ---- Derivados ----
   const tipos = config?.tipos ?? [];
   const conSerie = tipos.filter((t) => t.serie);
   const tipo = conSerie.find((t) => t.codigo === carrito.tipo)
     ?? conSerie.find((t) => t.codigo === caja?.comprobante_defecto) ?? conSerie[0] ?? null;
-  const total = useMemo(() => calcularTotales(lineas).total, [lineas]);
+  const promociones = config?.promociones;
+  const calculo = useMemo(() => calcularCarrito(lineas, carrito.descuento, promociones), [lineas, carrito.descuento, promociones]);
+  const { total } = calculo;
+  const tope = config?.administra ? null : Number(caja?.descuento_maximo) || 0;
   const cantidades = useMemo(() => new Map(lineas.map((l) => [l.articulo.codarticulo, l.cantidad])), [lineas]);
   const erroresLinea = useMemo(() => new Map(
     lineas.map((l) => [l.articulo.codarticulo, errorStock(l.articulo, l.cantidad, venderSinStock)]).filter(([, e]) => e)
@@ -141,15 +160,15 @@ export default function Pos() {
   };
 
   const editar = (linea) => setDialogo({
-    tipo: 'linea', articulo: linea.articulo, campos: ['cantidad', 'precio'], cantidad: linea.cantidad, precio: linea.precio_unitario, editando: true,
+    tipo: 'linea', articulo: linea.articulo, campos: ['cantidad', 'precio'], cantidad: linea.cantidad, precio: linea.precio_unitario, linea,
   });
 
-  const guardarLinea = (cantidad, precio) => {
-    const { articulo, editando } = dialogo;
-    const fallo = editando ? errorStock(articulo, cantidad, venderSinStock) : sumar(articulo, cantidad, precio);
+  const guardarLinea = (cambios) => {
+    const { articulo, linea } = dialogo;
+    const fallo = linea ? errorStock(articulo, cambios.cantidad, venderSinStock) : sumar(articulo, cambios.cantidad, cambios.precio);
     if (fallo) return fallo;
-    if (editando) {
-      carrito.fijar(articulo.codarticulo, cantidad, precio);
+    if (linea) {
+      carrito.fijar(articulo.codarticulo, cambios);
       marcar(articulo.codarticulo);
       setAviso(null);
     }
@@ -163,15 +182,27 @@ export default function Pos() {
     avisar(texto, { accion: { texto: 'Deshacer', alTocar: () => { carrito.cambiar(antes); setAviso(null); } } });
   };
   const quitar = (linea) => deshacible(`Se quitó ${linea.articulo.nombre}.`, () => carrito.quitar(linea.articulo.codarticulo));
-  const vaciar = () => deshacible('Se vació la venta.', () => carrito.vaciar());
+  const vaciar = () => deshacible(
+    guardada ? `Se vació la venta. ${nombreGuardada(guardada)} sigue guardada.` : 'Se vació la venta.', () => carrito.vaciar()
+  );
 
   const restar = (linea) => {
     if (linea.cantidad <= 1) quitar(linea);
     else if (linea.articulo.por_medida) editar(linea);
     else {
-      carrito.fijar(linea.articulo.codarticulo, Math.round((linea.cantidad - 1) * 10000) / 10000, linea.precio_unitario);
+      carrito.fijar(linea.articulo.codarticulo, { cantidad: Math.round((linea.cantidad - 1) * 10000) / 10000 });
       setAviso(null);
     }
+  };
+
+  const abrirDescuento = () => {
+    if (!lineas.length) return avisarError('Agrega un producto para hacer un descuento.');
+    setAviso(null);
+    return setDialogo({ tipo: 'descuento' });
+  };
+  const guardarDescuento = (descuento) => {
+    carrito.cambiar({ descuento });
+    cerrarDialogo();
   };
 
   // ---- Comprobante, cliente y cobro ----
@@ -180,7 +211,7 @@ export default function Pos() {
     else avisarError(`Esta caja no tiene serie de ${t.nombre.toLowerCase()}. Pide a quien administra que la configure.`);
   };
 
-  const abrirCobro = (clienteNuevo = cliente) => {
+  const abrirCobro = (clienteNuevo = cliente, borrador = undefined) => {
     if (!lineas.length) return avisarError('Agrega un producto para cobrar.');
     if (!tipo) return avisarError('Esta caja no tiene series para emitir comprobantes. Pide a quien administra que las configure.');
     const mala = lineas.find((l) => erroresLinea.has(l.articulo.codarticulo));
@@ -188,15 +219,16 @@ export default function Pos() {
       marcar(mala.articulo.codarticulo);
       return avisarError(erroresLinea.get(mala.articulo.codarticulo));
     }
-    if (total <= 0) return avisarError('El total es S/ 0.00. Revisa los precios y las cantidades.');
+    if (calculo.bruto <= 0) return avisarError('El total es S/ 0.00. Revisa los precios y las cantidades.');
     setAviso(null);
+    setNovedades([]);
     const motivo = faltaCliente(tipo.codigo, clienteNuevo, total, config.boleta_monto_identificacion);
-    return setDialogo(motivo ? { tipo: 'cliente', motivo, seguir: true } : { tipo: 'cobro' });
+    return setDialogo(motivo ? { tipo: 'cliente', motivo, seguir: true, borrador } : { tipo: 'cobro', borrador });
   };
 
   const guardarCliente = (nuevo) => {
     carrito.cambiar({ cliente: nuevo });
-    if (dialogo.seguir) abrirCobro(nuevo);
+    if (dialogo.seguir) abrirCobro(nuevo, dialogo.borrador);
     else cerrarDialogo();
   };
 
@@ -205,38 +237,61 @@ export default function Pos() {
     else document.activeElement?.blur?.();
   });
 
+  /** Deja la caja lista para el siguiente cliente. */
   const terminar = () => {
     carrito.vaciar();
     setDialogo(null);
     setCarritoAbierto(false);
     setBusqueda('');
-    recargar();
+    enEspera.refrescar();
     soltarFoco();
   };
 
-  const cobrar = async (pagos) => {
+  const imprimir = (v, copia) => imprimirTicket(v, {
+    ancho: caja?.ancho_ticket,
+    copia,
+    // Al imprimir, el navegador puede dejar el foco en el ticket: el lector debe seguir escribiendo en la búsqueda.
+    alCargar: () => { if (document.activeElement?.tagName === 'IFRAME') soltarFoco(); },
+    alFallar: () => avisarError(`No se pudo imprimir el ticket ${v.serie}-${v.numero}. Inténtalo otra vez desde la venta.`),
+  });
+
+  const cobrar = async (pagos, vence, borrador) => {
     const clave = carrito.actual.current.clave ?? nuevaClave();
     carrito.cambiar({ clave });
-    const r = await registrarVenta({
+    setNovedades([]);
+    const r = await permiso.pedir((pin) => registrarVenta({
       clave,
       cod_documento: tipo.codigo,
       seri_venta: tipo.serie,
       almacen_id: caja.almacen.id,
       ...cliente,
       pagos,
-      detalles: lineas.map((l) => ({ cod_articulo: l.articulo.codarticulo, cantidad: l.cantidad, precio_unitario: l.precio_unitario })),
-    });
+      detalles: detallesDe(lineas, calculo),
+      descuento_global: calculo.descuentoGlobal,
+      total_esperado: total,
+      credito_vence: vence,
+      venta_guardada_id: guardada?.id ?? null,
+      pin,
+    }));
 
     if (r.estado === 'ok') {
-      setVenta({
-        tipo: tipo.nombre, numero: `${r.venta.seri_venta}-${r.venta.nume_venta}`,
-        total: Number(r.venta.total_venta), vuelto: Number(r.venta.vuelto) || 0, en: Date.now(),
-      });
+      // En el celular abriría otra pestaña encima de la siguiente venta: ahí se imprime con el botón.
+      const impresa = Boolean(caja.imprimir_ticket) && !esCelular();
+      const registrada = {
+        tipo: tipo.nombre, cod_documento: r.venta.cod_documento ?? tipo.codigo, serie: r.venta.seri_venta, numero: r.venta.nume_venta,
+        total: Number(r.venta.total_venta), descuento: Number(r.venta.descuento) || 0, vuelto: Number(r.venta.vuelto) || 0,
+        credito: Number(r.venta.credito) || 0, cliente: cliente.cliente_nombre, vence, impresa, en: Date.now(),
+      };
+      setVenta(registrada);
+      setUltima(registrada);
       setAviso(null);
       descontar(lineas);
       terminar();
+      recargar();
+      if (impresa) imprimir(registrada, false);
       return null;
     }
+    if (r.estado === 'cancelado') return ''; // cerró el permiso: el cobro sigue como estaba
     if (r.estado === 'incierto') {
       carrito.cambiar({ incierta: total });
       return '';
@@ -261,8 +316,23 @@ export default function Pos() {
     }
     const camposCliente = Object.keys(e).filter((k) => k.startsWith('cliente_'));
     if (camposCliente.length) {
-      setDialogo({ tipo: 'cliente', seguir: true, motivo: e[camposCliente[0]], errores: e });
+      setDialogo({ tipo: 'cliente', seguir: true, aCredito: Boolean(vence), motivo: e[camposCliente[0]], errores: e, borrador });
       return null;
+    }
+    if (e.venta_guardada_id) {
+      // Se cobró o se descartó en otra caja: los productos quedan, pero ya son una venta aparte.
+      carrito.cambiar({ guardada: null });
+      setDialogo(null);
+      enEspera.refrescar();
+      avisarError(`${e.venta_guardada_id} Si igual quieres cobrar estos productos, cobra de nuevo.`);
+      return null;
+    }
+    const precio = Object.keys(e).find((k) => /^detalles\.\d+\.precio_unitario$/.test(k));
+    if (e.total || precio) {
+      const [productos, datos] = await Promise.all([recargar(), cargarConfig()]);
+      return productos && datos
+        ? `${e.total || 'Cambió el total.'} Díselo al cliente y confirma otra vez.`
+        : 'Cambiaron los precios y no se pudieron actualizar. Revisa la conexión y confirma otra vez.';
     }
     const linea = Object.keys(e).find((k) => /^detalles(\.|$)/.test(k));
     if (linea) {
@@ -278,6 +348,98 @@ export default function Pos() {
     }
     return Object.values(e)[0] || r.mensaje || 'No se pudo registrar la venta.';
   };
+
+  // ---- Ventas en espera y cotizaciones ----
+  const abrirGuardar = (tipoGuardada) => {
+    // Un cobro sin respuesta pudo quedar registrado: guardarlo aparte lo cobraría dos veces.
+    if (carrito.incierta) return avisarError('El último cobro quedó sin respuesta. Confírmalo antes de guardar la venta.');
+    setAviso(null);
+    return setDialogo({ tipo: 'guardar', guardar: guardada?.tipo === COTIZACION ? COTIZACION : tipoGuardada });
+  };
+  const abrirEspera = () => (lineas.length ? abrirGuardar(ESPERA) : setDialogo({ tipo: 'guardadas' }));
+
+  /** Guarda el carrito. @returns {{ fallo: string|null, nueva?: object }} */
+  const guardarCarrito = async (tipoGuardada, { nombre, vence }) => {
+    const cuerpo = {
+      tipo: tipoGuardada, nombre, vence, total, contenido: contenidoDe({ tipo: tipo?.codigo ?? null, cliente, lineas }, calculo),
+    };
+    const misma = guardada?.tipo === tipoGuardada ? guardada.id : null;
+    let r = await permiso.pedir((pin) => guardarGuardada(misma, { ...cuerpo, pin }));
+    // Otra caja la cobró o la descartó mientras tanto: esta queda como una nueva.
+    if (misma && (r.estado === 'no_existe' || r.errores?.general)) r = await permiso.pedir((pin) => guardarGuardada(null, { ...cuerpo, pin }));
+    if (r.estado === 'cancelado') return { fallo: '' };
+    if (r.estado !== 'ok') return { fallo: Object.values(r.errores ?? {})[0] || r.mensaje || 'No se pudo guardar la venta.' };
+    // La espera que se convirtió en cotización ya no hace falta.
+    if (guardada && !misma) await descartarGuardada(guardada.id);
+    return { fallo: null, nueva: r.datos.guardada };
+  };
+
+  const guardar = async (datos) => {
+    const { fallo, nueva } = await guardarCarrito(dialogo.guardar, datos);
+    if (fallo !== null) return fallo;
+    setVenta(null);
+    terminar();
+    if (nueva.tipo === COTIZACION) {
+      const imprimirla = () => abrirCotizacion(nueva.id);
+      const abierta = imprimirla();
+      avisar(`Cotización ${nueva.numero} guardada.`, abierta ? {} : { accion: { texto: 'Imprimir', alTocar: imprimirla } });
+    } else {
+      avisar(`${nombreGuardada(nueva)} quedó en espera.`);
+    }
+    return null;
+  };
+
+  /** Pasa una venta guardada al carrito, que ya no tiene nada que perder. */
+  const cargarGuardada = async (item) => {
+    if (!catalogo) return 'Los productos todavía están cargando. Intenta otra vez.';
+    const r = await leerGuardada(item.id);
+    if (r.estado === 'no_existe') {
+      enEspera.refrescar();
+      return `${nombreGuardada(item)} ya se cobró o se descartó en otra caja.`;
+    }
+    if (r.estado !== 'ok') return r.mensaje;
+    const { estado, avisos } = abrirGuardada(r.datos, catalogo);
+    if (!estado.lineas.length) return 'Ninguno de sus productos sigue a la venta.';
+    carrito.cambiar(estado);
+    setVenta(null);
+    setBusqueda('');
+    setDialogo(null);
+    if (!ancho) setCarritoAbierto(true);
+    soltarFoco();
+    if (r.datos.vencida) avisos.unshift('La cotización venció: se abrió con los precios de hoy.');
+    if (avisos.length) avisarError(avisos.join(' '));
+    else setAviso(null);
+    return null;
+  };
+
+  const retomar = (item) => {
+    if (!lineas.length) return cargarGuardada(item);
+    if (carrito.incierta) return Promise.resolve('El último cobro quedó sin respuesta. Confírmalo antes de abrir otra venta.');
+    setDialogo({ tipo: 'ocupado', item });
+    return Promise.resolve(null);
+  };
+
+  const seguirRetomando = async (conservar) => {
+    if (conservar) {
+      const { fallo } = await guardarCarrito(guardada?.tipo ?? ESPERA, {
+        nombre: guardada?.nombre ?? (cliente.cliente_nombre || null), vence: guardada?.vencida ? null : guardada?.vence ?? null,
+      });
+      if (fallo !== null) return fallo;
+      carrito.vaciar();
+      enEspera.refrescar();
+    }
+    const fallo = await cargarGuardada(dialogo.item);
+    if (!fallo || !conservar) return fallo;
+    // La venta que estaba en el carrito ya quedó en espera: no hay nada más que decidir aquí.
+    setDialogo({ tipo: 'guardadas' });
+    avisarError(fallo);
+    return null;
+  };
+
+  // Al actualizar los precios puede no quedar ningún producto a la venta: no hay nada que cobrar.
+  useEffect(() => {
+    if (!lineas.length) setDialogo((d) => (d?.tipo === 'cobro' ? null : d));
+  }, [lineas.length]);
 
   // ---- Turno ----
   const pedirCierre = async () => {
@@ -313,6 +475,8 @@ export default function Pos() {
     acciones: {
       F2: () => { setCarritoAbierto(false); busquedaRef.current?.focus(); busquedaRef.current?.select(); },
       F4: () => setDialogo({ tipo: 'cliente' }),
+      F6: abrirDescuento,
+      F8: abrirEspera,
       F9: () => abrirCobro(),
       Escape: () => (carritoAbierto ? setCarritoAbierto(false) : setBusqueda('')),
       Enter: descartarVenta,
@@ -350,10 +514,12 @@ export default function Pos() {
   const onSumar = useCallback((l) => manos.current.sumarUno(l), []);
 
   const propsCarrito = {
-    tipos, tipo: tipo?.codigo, onTipo: cambiarTipo, cliente, lineas, erroresLinea, toque, total, venta,
+    tipos, tipo: tipo?.codigo, onTipo: cambiarTipo, cliente, lineas, calculo, descuento: carrito.descuento, guardada, erroresLinea, toque, venta,
     avisoCliente: lineas.length || carrito.tipo ? problemaCliente : null,
     onCliente: () => setDialogo({ tipo: 'cliente' }), onCerrarVenta: () => setVenta(null),
-    onSumar, onRestar, onEditar, onVaciar: vaciar, onCobrar: () => abrirCobro(),
+    onSumar, onRestar, onEditar, onDescuento: abrirDescuento, onEspera: abrirEspera, onCotizacion: () => abrirGuardar(COTIZACION),
+    onImprimir: () => imprimir(venta, venta.impresa), onReimprimir: ultima && (lineas.length || !venta) ? () => imprimir(ultima, true) : null,
+    onVaciar: vaciar, onCobrar: () => abrirCobro(),
   };
 
   let contenido;
@@ -421,6 +587,8 @@ export default function Pos() {
           caja={config?.turno ? caja?.nombre : null}
           cajero={auth.user.name}
           conTurno={Boolean(config?.turno)}
+          enEspera={enEspera.cantidad}
+          onGuardadas={() => setDialogo({ tipo: 'guardadas' })}
           onMovimiento={() => setDialogo({ tipo: 'movimiento' })}
           onCerrarTurno={pedirCierre}
         />
@@ -433,11 +601,40 @@ export default function Pos() {
           campos={dialogo.campos}
           cantidad={dialogo.cantidad}
           precio={dialogo.precio}
-          textoGuardar={dialogo.editando ? 'Guardar' : 'Agregar'}
+          linea={dialogo.linea}
+          promociones={promociones}
+          tope={tope}
+          precioLibre={tope === null || Boolean(caja?.permite_cambiar_precio)}
           onGuardar={guardarLinea}
-          onQuitar={dialogo.editando ? () => { quitar(dialogo); cerrarDialogo(); } : undefined}
+          onQuitar={dialogo.linea ? () => { quitar(dialogo.linea); cerrarDialogo(); } : undefined}
           onCerrar={cerrarDialogo}
         />
+      )}
+      {dialogo?.tipo === 'descuento' && (
+        <DescuentoDialogo
+          descuento={carrito.descuento}
+          calcular={(d) => calcularCarrito(lineas, d, promociones)}
+          tope={tope}
+          onGuardar={guardarDescuento}
+          onCerrar={cerrarDialogo}
+        />
+      )}
+      {dialogo?.tipo === 'guardar' && (
+        <GuardarDialogo
+          tipo={dialogo.guardar}
+          guardada={guardada?.tipo === dialogo.guardar ? guardada : null}
+          nombreInicial={guardada?.nombre || cliente.cliente_nombre}
+          total={total}
+          hoy={config.fecha}
+          onGuardar={guardar}
+          onCerrar={cerrarDialogo}
+        />
+      )}
+      {dialogo?.tipo === 'guardadas' && (
+        <GuardadasDialogo abiertaId={guardada?.id} onAbrir={retomar} onCambio={enEspera.refrescar} onCerrar={() => { cerrarDialogo(); soltarFoco(); }} />
+      )}
+      {dialogo?.tipo === 'ocupado' && (
+        <CarritoOcupado guardada={dialogo.item} total={total} productos={lineas.length} onSeguir={seguirRetomando} onCerrar={() => setDialogo({ tipo: 'guardadas' })} />
       )}
       {dialogo?.tipo === 'cliente' && tipo && (
         <ClienteDialogo
@@ -448,6 +645,7 @@ export default function Pos() {
           motivo={dialogo.motivo}
           erroresIniciales={dialogo.errores}
           seguir={dialogo.seguir}
+          aCredito={dialogo.aCredito}
           onGuardar={guardarCliente}
           onCerrar={cerrarDialogo}
         />
@@ -455,13 +653,22 @@ export default function Pos() {
       {dialogo?.tipo === 'cobro' && (
         <CobroDialogo
           total={total}
+          ahorro={calculo.descuento}
           comprobante={tipo.nombre}
           formas={config.formas_pago}
+          cliente={cliente}
+          hoy={config.fecha}
+          borrador={dialogo.borrador}
+          novedades={novedades}
           incierta={carrito.incierta}
           onCobrar={cobrar}
+          onPedirCliente={(borrador) => setDialogo({
+            tipo: 'cliente', seguir: true, aCredito: true, motivo: 'Para vender al crédito se necesita el DNI o RUC del cliente.', borrador,
+          })}
           onCerrar={cerrarDialogo}
         />
       )}
+      {permiso.pedido && <PinDialogo {...permiso.pedido} />}
       <MovimientoModal
         isOpen={dialogo?.tipo === 'movimiento'}
         onClose={cerrarDialogo}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CLIENTE_VACIO, leerGuardado, revalidarLineas, sumarLinea } from '../utils/pos';
+import { CLIENTE_VACIO, cambiarLinea, leerGuardado, revalidarLineas, sumarLinea } from '../utils/pos';
 
-const VACIO = { lineas: [], tipo: null, cliente: CLIENTE_VACIO, incierta: null, clave: null };
+const VACIO = { lineas: [], tipo: null, cliente: CLIENTE_VACIO, incierta: null, clave: null, descuento: null, guardada: null };
 const claveTurno = (id) => `pos:carrito:${id}`;
 
 const leer = (clave) => {
@@ -16,7 +16,8 @@ const guardar = (clave, estado) => {
 
 /**
  * Venta en curso, guardada por turno. `incierta`: total de un cobro que quedó sin respuesta;
- * `clave`: identifica ese cobro para que reintentarlo no lo duplique. `turnoId`: undefined = aún no se sabe, null = sin turno.
+ * `clave`: identifica ese cobro para que reintentarlo no lo duplique.
+ * `descuento`: el de toda la venta. `guardada`: la venta en espera o cotización que se retomó. `turnoId`: undefined = aún no se sabe, null = sin turno.
  * Si el turno se cierra con productos en el carrito, pasan al siguiente turno que abra la cajera.
  */
 export default function useCarrito({ turnoId, clavePendiente, catalogo, onAvisos }) {
@@ -56,12 +57,17 @@ export default function useCarrito({ turnoId, clavePendiente, catalogo, onAvisos
 
   const sumar = useCallback((articulo, cantidad, precio) => cambiar((e) => ({ lineas: sumarLinea(e.lineas, articulo, cantidad, precio) })), [cambiar]);
 
-  const fijar = useCallback((cod, cantidad, precio) => cambiar((e) => ({
-    lineas: e.lineas.map((l) => (l.articulo.codarticulo === cod
-      ? { ...l, cantidad, precio_unitario: precio, precioEditado: precio !== Number(l.articulo.precio) } : l)),
+  /** @param cambios { cantidad, precio, descuento } */
+  const fijar = useCallback((cod, cambios) => cambiar((e) => ({
+    lineas: e.lineas.map((l) => (l.articulo.codarticulo === cod ? cambiarLinea(l, cambios) : l)),
   })), [cambiar]);
 
-  const quitar = useCallback((cod) => cambiar((e) => ({ lineas: e.lineas.filter((l) => l.articulo.codarticulo !== cod) })), [cambiar]);
+  const quitar = useCallback((cod) => cambiar((e) => {
+    const lineas = e.lineas.filter((l) => l.articulo.codarticulo !== cod);
+    if (lineas.length) return { lineas };
+    // Lo siguiente que se agregue es otra venta: no hereda el descuento ni la venta retomada.
+    return e.guardada ? VACIO : { lineas, descuento: null };
+  }), [cambiar]);
 
   const vaciar = useCallback(() => cambiar(VACIO), [cambiar]);
 

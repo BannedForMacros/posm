@@ -2,14 +2,16 @@
 // seguir, el siguiente producto la reemplaza.
 import React from 'react';
 import { motion } from 'framer-motion';
-import { CircleCheck, X } from 'lucide-react';
+import { CircleCheck, Printer, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatoSoles } from '@/Pages/Ventas/utils/venta';
-import { foco } from './Dialogo';
+import { formatoFecha } from '@/Pages/Ventas/utils/fecha';
+import { Boton, foco } from './Dialogo';
+import { sinRobarFoco } from './TecladoNumerico';
 
-const VentaRegistrada = ({ venta, onCerrar, className }) => (
+const VentaRegistrada = ({ venta, onImprimir, onCerrar, className }) => (
   <motion.div
-    key={venta.numero}
+    key={`${venta.serie}-${venta.numero}`}
     role="status"
     initial={{ opacity: 0, y: 10 }}
     animate={{ opacity: 1, y: 0 }}
@@ -21,14 +23,21 @@ const VentaRegistrada = ({ venta, onCerrar, className }) => (
       <X className="h-5 w-5" />
     </button>
     <CircleCheck className="h-12 w-12 text-green-700" strokeWidth={1.75} />
-    <p className="mt-2 text-lg font-bold text-slate-950">{venta.tipo} {venta.numero}</p>
-    <p className="text-[15px] tabular-nums text-slate-600">Total {formatoSoles(venta.total)}</p>
+    <p className="mt-2 text-lg font-bold text-slate-950">{venta.tipo} {venta.serie}-{venta.numero}</p>
+    <p className="text-[15px] tabular-nums text-slate-600">Total {formatoSoles(venta.total)}{venta.descuento > 0 && `, ahorró ${formatoSoles(venta.descuento)}`}</p>
     {venta.vuelto > 0 ? (
       <p className="mt-5">
         <span className="block text-lg font-semibold text-slate-700">Vuelto</span>
         <span className="block text-5xl font-extrabold tabular-nums tracking-tight text-green-700">{formatoSoles(venta.vuelto)}</span>
       </p>
-    ) : <p className="mt-4 text-lg font-semibold text-slate-700">Pago exacto, sin vuelto</p>}
+    ) : !venta.credito && venta.total > 0 && <p className="mt-4 text-lg font-semibold text-slate-700">Pago exacto, sin vuelto</p>}
+    {venta.credito > 0 && (
+      <p className="mt-4 text-base text-slate-700">
+        <strong className="block text-lg tabular-nums text-slate-950">{venta.cliente} debe {formatoSoles(venta.credito)}</strong>
+        Vence el {formatoFecha(venta.vence)}
+      </p>
+    )}
+    <Boton variante="secundario" onMouseDown={sinRobarFoco} onClick={onImprimir} className="mt-5"><Printer className="h-5 w-5" /> Imprimir ticket</Boton>
   </motion.div>
 );
 

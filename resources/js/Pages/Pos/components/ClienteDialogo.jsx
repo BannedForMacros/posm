@@ -15,8 +15,9 @@ const TACTIL = [
 /**
  * @param motivo por qué se pide el cliente antes de cobrar (null si la cajera lo abrió)
  * @param seguir al guardar se pasa directo a cobrar
+ * @param aCredito el documento es obligatorio
  */
-const ClienteDialogo = ({ tipo, cliente, total, montoBoleta, motivo, erroresIniciales = {}, seguir, onGuardar, onCerrar }) => {
+const ClienteDialogo = ({ tipo, cliente, total, montoBoleta, motivo, erroresIniciales = {}, seguir, aCredito, onGuardar, onCerrar }) => {
   const [borrador, setBorrador] = useState(cliente);
   const [errores, setErrores] = useState(erroresIniciales);
 
@@ -26,7 +27,7 @@ const ClienteDialogo = ({ tipo, cliente, total, montoBoleta, motivo, erroresInic
   };
 
   // El límite de la boleta solo obliga cuando se va a cobrar.
-  const problema = faltaCliente(tipo, borrador, seguir ? total : 0, montoBoleta);
+  const problema = faltaCliente(tipo, borrador, seguir ? total : 0, montoBoleta, aCredito);
 
   const guardar = (e) => {
     e?.preventDefault();
@@ -64,7 +65,7 @@ const ClienteDialogo = ({ tipo, cliente, total, montoBoleta, motivo, erroresInic
           </p>
         )}
         <div className={TACTIL}>
-          <ClienteSection codDocumento={tipo} cliente={borrador} errores={errores} onCambio={cambiar} />
+          <ClienteSection codDocumento={tipo} cliente={borrador} errores={errores} onCambio={cambiar} obligatorio={Boolean(motivo)} />
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           {tipo !== FACTURA && (cliente.cliente_documento || cliente.cliente_nombre) && !motivo && (

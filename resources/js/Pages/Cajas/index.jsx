@@ -1,13 +1,14 @@
 // Configuración de las cajas de la empresa (solo quien administra).
 import React, { useCallback, useEffect, useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, Lock, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, Lock, Pencil, Plus, ShieldCheck } from 'lucide-react';
 import MainLayout from '@/Layouts/MainLayout';
 import { toast } from '@/Pages/ArticuloManage/hooks/useArticulos';
 import { AvisoError, Boton, Entrada, claseBoton } from '@/Pages/Caja/components/comunes';
 import { pedir } from '@/Pages/Caja/utils/caja';
 import { formatoSoles } from '@/Pages/Ventas/utils/venta';
 import CajaForm, { CAMPO_SERIE } from './components/CajaForm';
+import PinAdministrador from './components/PinAdministrador';
 
 const Dato = ({ nombre, valor, automatico, falta }) => (
   <div className="min-w-0">
@@ -21,7 +22,10 @@ const Dato = ({ nombre, valor, automatico, falta }) => (
 
 const Fila = ({ caja, tipos, onEditar }) => {
   const defecto = tipos.find((t) => String(t.codigo) === String(caja.comprobante_defecto)); // el 12 viaja como número;
-  const reglas = [caja.cierre_ciego && 'Cierre a ciegas', caja.vender_sin_stock && 'Vende sin stock'].filter(Boolean);
+  const reglas = [
+    caja.cierre_ciego && 'Cierre a ciegas', caja.vender_sin_stock && 'Vende sin stock',
+    caja.permite_cambiar_precio && 'Puede cambiar precios', caja.imprimir_ticket && 'Imprime cada venta',
+  ].filter(Boolean);
   return (
     <li className="p-4 sm:p-6">
       <div className="flex items-start justify-between gap-3">
@@ -34,7 +38,7 @@ const Fila = ({ caja, tipos, onEditar }) => {
         </div>
         <Boton icono={Pencil} onClick={onEditar} aria-label={`Editar ${caja.nombre}`}>Editar</Boton>
       </div>
-      <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 text-[15px] sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+      <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 text-[15px] sm:grid-cols-2 lg:grid-cols-4">
         <Dato nombre="Almacén" valor={caja.almacen} automatico={caja.almacen_id === null} falta="No hay ninguno" />
         <Dato nombre="Lista de precios" valor={caja.lista_precios} automatico={caja.lista_precios_id === null} falta="Último precio de venta" />
         {tipos.map((t) => (
@@ -42,6 +46,7 @@ const Fila = ({ caja, tipos, onEditar }) => {
         ))}
         <Dato nombre="Por defecto" valor={defecto?.nombre} />
         <Dato nombre="Fondo sugerido" valor={caja.fondo_sugerido === null ? null : formatoSoles(caja.fondo_sugerido)} falta="Sin fondo" />
+        <Dato nombre="Descuento sin PIN" valor={caja.descuento_maximo > 0 ? `Hasta ${caja.descuento_maximo} %` : 'Ninguno'} />
       </dl>
     </li>
   );
@@ -86,6 +91,7 @@ const CajasIndex = () => {
             <p className="mt-0.5 max-w-[70ch] text-base text-slate-600">Define con qué almacén, precios y series trabaja cada punto de cobro.</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Link href="/cajas/autorizaciones" className={claseBoton('borde')}><ShieldCheck className="h-[18px] w-[18px]" aria-hidden="true" /> Autorizaciones</Link>
             <Link href="/caja" className={claseBoton('borde')}><ArrowLeft className="h-[18px] w-[18px]" aria-hidden="true" /> Ir a Caja</Link>
             <Boton variante="primario" icono={Plus} disabled={!datos} onClick={() => setFormulario({ abierto: true, caja: null })}>Nueva caja</Boton>
           </div>
@@ -107,6 +113,8 @@ const CajasIndex = () => {
             </ul>
           </Entrada>
         )}
+
+        {datos && <PinAdministrador />}
       </div>
 
       {datos && (

@@ -5,14 +5,12 @@ import Modal from '@/Components/ui/Modal';
 import { AlertCircle, CheckCircle2, Loader2, Search } from 'lucide-react';
 import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/ArticuloForm';
 import { erroresDeServidor } from '@/Pages/ArticuloManage/utils/articulo';
-import { errorDocumento, limpiarDocumento, rucValido } from '@/Pages/Ventas/utils/venta';
-
-const input =
-  'mt-1 block w-full h-10 rounded-lg border px-3 text-gray-900 placeholder:text-gray-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-2';
-const clase = (err, extra = '') =>
-  `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-marca-500 focus:ring-marca-500/40'} ${extra}`;
+import { errorDocumento, formatoSoles, limpiarDocumento, rucValido } from '@/Pages/Ventas/utils/venta';
+import { AvisoError, FORMULARIO, InputMonto, claseInput as clase } from '@/Pages/Caja/components/comunes';
+import { escribirMonto, leerMonto } from '@/Pages/Caja/utils/caja';
 
 const VACIO = { numero_documento: '', razon_social: '', direccion: '', correo: '', telefono: '', fuente: 'manual' };
+const limiteDe = (cliente) => (cliente?.limite_credito > 0 ? escribirMonto(cliente.limite_credito) : '');
 
 export const validarCliente = (c) => {
   const e = {};
@@ -28,11 +26,13 @@ export const validarCliente = (c) => {
 /**
  * @param cliente   null = registrar; objeto = editar
  * @param inicial   valores iniciales al registrar (p. ej. el documento escrito en la venta)
+ * @param puedeFiar muestra el límite de crédito (solo quien administra; el servidor también lo exige)
  * @param onGuardado (clienteGuardado, mensaje) => void
  */
-const ClienteModal = ({ isOpen, cliente = null, inicial = null, onClose, onGuardado }) => {
+const ClienteModal = ({ isOpen, cliente = null, inicial = null, puedeFiar = false, onClose, onGuardado }) => {
   const editando = Boolean(cliente);
   const [valores, setValores] = useState(VACIO);
+  const [limite, setLimite] = useState('');
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
   const [errorGeneral, setErrorGeneral] = useState('');
@@ -44,6 +44,7 @@ const ClienteModal = ({ isOpen, cliente = null, inicial = null, onClose, onGuard
     setValores(editando
       ? Object.fromEntries(Object.keys(VACIO).map((k) => [k, cliente[k] ?? VACIO[k]]))
       : { ...VACIO, ...(inicial ?? {}) });
+    setLimite(limiteDe(cliente));
     setErrores({});
     setErrorGeneral('');
     setConsulta({ tipo: 'idle', mensaje: '' });
@@ -117,7 +118,7 @@ const ClienteModal = ({ isOpen, cliente = null, inicial = null, onClose, onGuard
       const r = await fetch(editando ? `/api/clientes/${cliente.id}` : '/api/clientes', {
         method: editando ? 'PUT' : 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify(valores),
+        body: JSON.stringify(puedeFiar ? { ...valores, limite_credito: leerMonto(limite) } : valores),
       });
       const data = await r.json().catch(() => ({}));
       if (r.ok) onGuardado?.(data.data, data.message);
@@ -131,15 +132,13 @@ const ClienteModal = ({ isOpen, cliente = null, inicial = null, onClose, onGuard
   };
 
   const Icono = { buscando: Loader2, ok: CheckCircle2, aviso: AlertCircle }[consulta.tipo];
-  const color = { buscando: 'text-gray-500', ok: 'text-green-600', aviso: 'text-amber-600' }[consulta.tipo];
+  const color = { buscando: 'text-slate-600', ok: 'text-green-700', aviso: 'text-amber-700' }[consulta.tipo];
 
   return (
     <Modal isOpen={isOpen} onClose={guardando ? () => {} : onClose} title={editando ? 'Editar cliente' : 'Registrar cliente'}>
-      <form onSubmit={guardar} noValidate className="space-y-4 p-1"
+      <form onSubmit={guardar} noValidate className={`space-y-4 p-1 ${FORMULARIO}`}
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); }}>
-        {errorGeneral && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{errorGeneral}</div>
-        )}
+        <AvisoError>{errorGeneral}</AvisoError>
 
         <div>
           <Campo label="DNI / RUC" requerido error={errores.numero_documento}>
@@ -147,7 +146,7 @@ const ClienteModal = ({ isOpen, cliente = null, inicial = null, onClose, onGuard
               <input
                 autoFocus
                 inputMode="numeric"
-                className={clase(errores.numero_documento, 'mt-0 pr-11 font-mono tabular-nums')}
+                className={clase(errores.numero_documento, 'mt-0 pr-12 tabular-nums')}
                 value={valores.numero_documento}
                 maxLength={11}
                 placeholder="8 u 11 dígitos"
@@ -158,13 +157,13 @@ const ClienteModal = ({ isOpen, cliente = null, inicial = null, onClose, onGuard
               />
               <button type="button" aria-label="Consultar en SUNAT/RENIEC" title="Consultar"
                 onClick={() => { ultimo.current = ''; consultar(valores.numero_documento); }}
-                className="absolute right-1 top-1 flex h-8 w-9 items-center justify-center rounded-md text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-800">
+                className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-500">
                 <Search className="h-4 w-4" />
               </button>
             </div>
           </Campo>
           {consulta.tipo !== 'idle' && !errores.numero_documento && (
-            <p className={`mt-1 flex items-center gap-1.5 text-xs ${color}`} role="status">
+            <p className={`mt-1 flex items-center gap-1.5 text-[15px] ${color}`} role="status">
               {Icono && <Icono className={`h-3.5 w-3.5 ${consulta.tipo === 'buscando' ? 'animate-spin' : ''}`} />}
               {consulta.mensaje}
             </p>
@@ -182,7 +181,7 @@ const ClienteModal = ({ isOpen, cliente = null, inicial = null, onClose, onGuard
         </Campo>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Campo label="Correo" error={errores.correo} ayuda="Opcional · Para enviar comprobantes">
+          <Campo label="Correo" error={errores.correo} ayuda="Opcional. Para enviar comprobantes">
             <input type="email" className={clase(errores.correo)} value={valores.correo} maxLength={150} placeholder="cliente@correo.com"
               onChange={(e) => cambiar('correo', e.target.value)} />
           </Campo>
@@ -192,7 +191,17 @@ const ClienteModal = ({ isOpen, cliente = null, inicial = null, onClose, onGuard
           </Campo>
         </div>
 
-        <PieFormulario onCancelar={onClose} onGuardar={guardar} guardando={guardando} textoGuardar={editando ? 'Guardar cambios' : 'Registrar cliente'} />
+        {puedeFiar && (
+          <Campo label="Límite de crédito" error={errores.limite_credito}
+            ayuda={cliente?.deuda > 0
+              ? `Hoy debe ${formatoSoles(cliente.deuda)}. Pasado el límite, la cajera necesita el PIN de un administrador.`
+              : 'Hasta cuánto puede deber. Vacío: sin crédito; para fiarle, la cajera necesita el PIN de un administrador.'}>
+            <InputMonto valor={limite} error={errores.limite_credito} placeholder="Sin crédito"
+              onCambio={(v) => { setLimite(v); setErrores((p) => ({ ...p, limite_credito: undefined })); }} />
+          </Campo>
+        )}
+
+        <div className="pie"><PieFormulario onCancelar={onClose} onGuardar={guardar} guardando={guardando} textoGuardar={editando ? 'Guardar cambios' : 'Registrar cliente'} /></div>
       </form>
     </Modal>
   );

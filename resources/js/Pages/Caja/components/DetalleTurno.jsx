@@ -8,14 +8,14 @@ import { Diferencia } from './comunes';
 
 export const FormasPago = ({ resumen }) => {
   const formas = (resumen?.formas ?? []).filter((f) => f.monto > 0 || f.operaciones > 0);
-  if (formas.length === 0) return <p className="py-3 text-[15px] text-slate-600">Todavía no hay cobros en este turno.</p>;
+  if (formas.length === 0) return <p className="py-3 text-[15px] text-slate-600">Todavía no hay ventas en este turno.</p>;
   return (
     <table className="w-full text-[15px]">
       <thead className="sr-only"><tr><th>Forma de pago</th><th>Cobros</th><th>Monto</th></tr></thead>
       <tbody className="divide-y divide-slate-100">
         {formas.map((f) => (
           <tr key={f.id}>
-            <td className="py-2.5 text-slate-950">{f.descripcion}</td>
+            <td className="py-2.5 text-slate-950">{f.descripcion}{f.credito && <span className="text-slate-600"> (por cobrar)</span>}</td>
             <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{f.operaciones} {f.operaciones === 1 ? 'cobro' : 'cobros'}</td>
             <td className="whitespace-nowrap py-2.5 text-right font-medium tabular-nums text-slate-950">{formatoSoles(f.monto)}</td>
           </tr>
@@ -29,6 +29,31 @@ export const FormasPago = ({ resumen }) => {
           </tr>
         </tfoot>
       )}
+    </table>
+  );
+};
+
+/** Deudas de ventas anteriores que se cobraron en el turno. Los turnos cerrados antes de existir no las traen. */
+export const Cobranzas = ({ filas = [], total = 'Total cobrado de deudas', unidad = ['cobro', 'cobros'] }) => {
+  if (filas.length === 0) return null;
+  return (
+    <table className="w-full text-[15px]">
+      <thead className="sr-only"><tr><th>Forma de pago</th><th>Cobros</th><th>Monto</th></tr></thead>
+      <tbody className="divide-y divide-slate-100">
+        {filas.map((f) => (
+          <tr key={f.id}>
+            <td className="py-2.5 text-slate-950">{f.descripcion}</td>
+            <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{f.operaciones} {f.operaciones === 1 ? unidad[0] : unidad[1]}</td>
+            <td className="whitespace-nowrap py-2.5 text-right font-medium tabular-nums text-slate-950">{formatoSoles(f.monto)}</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr className="border-t border-slate-300 font-semibold text-slate-950">
+          <td className="py-2.5" colSpan={2}>{total}</td>
+          <td className="whitespace-nowrap py-2.5 text-right tabular-nums">{formatoSoles(filas.reduce((a, f) => a + f.monto, 0))}</td>
+        </tr>
+      </tfoot>
     </table>
   );
 };
@@ -79,6 +104,8 @@ const DetalleTurno = ({ turno, className }) => {
         {turno.cerrado_por && <Dato nombre="Lo cerró">{turno.cerrado_por}</Dato>}
         <Dato nombre="Apertura">{formatoSoles(turno.monto_apertura)}</Dato>
         {ve && r.efectivo_ventas !== undefined && <Dato nombre="Ventas en efectivo">{formatoSoles(r.efectivo_ventas)}</Dato>}
+        {ve && r.cobranzas_efectivo > 0 && <Dato nombre="Deudas cobradas en efectivo">{formatoSoles(r.cobranzas_efectivo)}</Dato>}
+        {!ve && r.cobranzas_cantidad > 0 && <Dato nombre="Deudas cobradas">{r.cobranzas_cantidad}</Dato>}
         {r.ingresos !== undefined && <Dato nombre="Ingresos">{formatoSoles(r.ingresos)}</Dato>}
         {r.retiros !== undefined && <Dato nombre="Retiros">{formatoSoles(r.retiros)}</Dato>}
         {ve && esperado !== null && <Dato nombre="Debe haber">{formatoSoles(esperado)}</Dato>}
@@ -88,8 +115,20 @@ const DetalleTurno = ({ turno, className }) => {
 
       {r.formas && (
         <section>
-          <h3 className="mb-1 text-base font-semibold text-slate-950">Cobros por forma de pago</h3>
+          <h3 className="mb-1 text-base font-semibold text-slate-950">Ventas por forma de pago</h3>
           <FormasPago resumen={r} />
+        </section>
+      )}
+      {r.cobranzas?.length > 0 && (
+        <section>
+          <h3 className="mb-1 text-base font-semibold text-slate-950">Deudas cobradas</h3>
+          <Cobranzas filas={r.cobranzas} />
+        </section>
+      )}
+      {r.devoluciones?.length > 0 && (
+        <section>
+          <h3 className="mb-1 text-base font-semibold text-slate-950">Dinero devuelto a clientes</h3>
+          <Cobranzas filas={r.devoluciones} total="Total devuelto" unidad={['devolución', 'devoluciones']} />
         </section>
       )}
       {r.movimientos?.length > 0 && (

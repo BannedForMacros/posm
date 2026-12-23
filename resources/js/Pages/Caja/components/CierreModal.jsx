@@ -190,6 +190,7 @@ const CierreModal = ({ isOpen, turno, denominaciones, onClose, onCerrado }) => {
             <>
               <Linea texto="Apertura" valor={actual.monto_apertura} />
               <Linea texto="Ventas en efectivo" signo="+" valor={resumen.efectivo_ventas} />
+              {resumen.cobranzas_efectivo > 0 && <Linea texto="Deudas cobradas en efectivo" signo="+" valor={resumen.cobranzas_efectivo} />}
               <Linea texto="Ingresos" signo="+" valor={resumen.ingresos} />
               <Linea texto="Retiros" signo="−" valor={resumen.retiros} />
               <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-semibold text-slate-950">

@@ -1,47 +1,51 @@
 // Mantenedor de clientes de la empresa activa.
-import React, { useEffect, useMemo, useState } from 'react';
-import MainLayout from '@/Layouts/MainLayout';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import DataTable from 'react-data-table-component';
 import Swal from 'sweetalert2';
-import IconButton from '@/Components/ui/IconButton';
-import { Edit, Plus, Search, Trash2, UserRound } from 'lucide-react';
-import { customStyles } from '@/Pages/ArticuloManage/styles/tableStyles';
+import { ChevronDown, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import MainLayout from '@/Layouts/MainLayout';
+import { cn } from '@/lib/utils';
 import { toast } from '@/Pages/ArticuloManage/hooks/useArticulos';
+import { AvisoError, Boton, BotonIcono, claseInput } from '@/Pages/Caja/components/comunes';
+import { pedir } from '@/Pages/Caja/utils/caja';
+import { contienePalabras, estilosTabla } from '@/Pages/Caja/utils/tabla';
+import { formatoSoles } from '@/Pages/Ventas/utils/venta';
 import ClienteModal from './components/ClienteModal';
 
+const POR_PAGINA = 25;
 const formatoFecha = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
 
+const Deuda = ({ cliente: c }) => {
+  const pasado = c.deuda > (c.limite_credito ?? 0);
+  return (
+    <Link href="/cuentas-cobrar" title={pasado ? 'Pasó su límite. Ver en Cuentas por cobrar' : 'Ver en Cuentas por cobrar'}
+      className={cn('inline-flex min-h-[44px] items-center whitespace-nowrap font-semibold tabular-nums underline', pasado ? 'text-red-700' : 'text-marca-700')}>
+      {formatoSoles(c.deuda)}
+    </Link>
+  );
+};
+
 const ClientesIndex = () => {
+  const administra = ['admin', 'superadmin'].includes(usePage().props.empresaActual?.rol);
   const [clientes, setClientes] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [tipo, setTipo] = useState('');
+  const [visibles, setVisibles] = useState(POR_PAGINA);
   const [formulario, setFormulario] = useState({ abierto: false, cliente: null });
 
-  const cargar = async () => {
-    setCargando(true);
-    setError('');
-    try {
-      const r = await fetch('/api/clientes', { headers: { Accept: 'application/json' } });
-      if (!r.ok) throw new Error();
-      setClientes(await r.json());
-    } catch {
-      setError('No se pudieron cargar los clientes.');
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  useEffect(() => {
-    cargar();
+  const cargar = useCallback(async () => {
+    const r = await pedir('/api/clientes');
+    setError(r.ok ? '' : r.mensaje);
+    if (r.ok) setClientes(r.data);
+    setCargando(false);
   }, []);
+  useEffect(() => { cargar(); }, [cargar]);
 
-  const filtrados = useMemo(() => {
-    const f = busqueda.trim().toLowerCase();
-    return clientes.filter((c) => (!tipo || c.tipo_documento === tipo)
-      && (!f || [c.numero_documento, c.razon_social, c.correo, c.telefono].some((v) => String(v ?? '').toLowerCase().includes(f))));
-  }, [clientes, busqueda, tipo]);
+  const filtrados = useMemo(() => clientes.filter((c) => (!tipo || (tipo === 'deuda' ? c.deuda > 0 : c.tipo_documento === tipo))
+    && contienePalabras([c.numero_documento, c.razon_social, c.correo, c.telefono].join(' '), busqueda)), [clientes, busqueda, tipo]);
 
   const alGuardar = async (_, mensaje) => {
     setFormulario({ abierto: false, cliente: null });
@@ -60,132 +64,128 @@ const ClientesIndex = () => {
       confirmButtonColor: '#dc2626',
     });
     if (!ok.isConfirmed) return;
-    try {
-      const r = await fetch(`/api/clientes/${c.id}`, { method: 'DELETE', headers: { Accept: 'application/json' } });
-      const data = await r.json().catch(() => ({}));
-      if (r.ok) {
-        await cargar();
-        toast(data.message);
-      } else {
-        Swal.fire('No se pudo eliminar', data.message || `Error ${r.status}`, 'error');
-      }
-    } catch {
-      Swal.fire('Error', 'No se pudo conectar con el servidor.', 'error');
-    }
+    const r = await pedir(`/api/clientes/${c.id}`, { metodo: 'DELETE' });
+    if (r.ok) {
+      await cargar();
+      toast(r.data.message);
+    } else Swal.fire('No se pudo eliminar', r.mensaje, 'error');
   };
 
-  const columns = [
+  const editar = (c) => setFormulario({ abierto: true, cliente: c });
+
+  const columnas = [
     {
-      name: 'Documento',
-      selector: (r) => r.numero_documento,
-      sortable: true,
-      width: '160px',
-      cell: (r) => (
-        <div>
-          <span className={`mr-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${r.tipo_documento === 'RUC' ? 'bg-marca-50 text-marca-700' : 'bg-gray-100 text-gray-600'}`}>
-            {r.tipo_documento}
-          </span>
-          <span className="font-mono tabular-nums">{r.numero_documento}</span>
-        </div>
-      ),
+      name: 'Cliente', selector: (r) => r.razon_social, sortable: true, grow: 3, minWidth: '230px',
+      cell: (r) => <div className="min-w-0 py-2"><p className="break-words font-medium">{r.razon_social}</p><p className="tabular-nums text-slate-600">{r.tipo_documento} {r.numero_documento}</p></div>,
     },
-    { name: 'Nombre / Razón social', selector: (r) => r.razon_social, sortable: true, grow: 2.5, wrap: true },
+    { name: 'Contacto', grow: 1.5, minWidth: '150px', cell: (r) => <div className="min-w-0 py-2"><p>{r.telefono || '—'}</p>{r.correo && <p className="break-all text-slate-600">{r.correo}</p>}</div> },
     {
-      name: 'Contacto',
-      grow: 1.5,
-      cell: (r) => (
-        <div className="py-1 text-sm leading-tight">
-          <div className="text-gray-800">{r.telefono || <span className="text-gray-400">—</span>}</div>
-          {r.correo && <div className="text-xs text-gray-500">{r.correo}</div>}
-        </div>
-      ),
+      name: 'Límite de crédito', selector: (r) => r.limite_credito ?? -1, sortable: true, right: true, width: '160px',
+      cell: (r) => (r.limite_credito > 0 ? <span className="whitespace-nowrap tabular-nums">{formatoSoles(r.limite_credito)}</span> : <span className="text-slate-600">Sin crédito</span>),
     },
-    { name: 'Dirección', selector: (r) => r.direccion ?? '', grow: 2, wrap: true },
-    { name: 'Compras', selector: (r) => r.compras, sortable: true, right: true, width: '100px', cell: (r) => <span className="tabular-nums">{r.compras}</span> },
-    { name: 'Última', selector: (r) => r.ultima_compra ?? '', sortable: true, width: '110px', cell: (r) => <span className="tabular-nums">{formatoFecha(r.ultima_compra)}</span> },
+    { name: 'Debe', selector: (r) => r.deuda, sortable: true, right: true, width: '125px', cell: (r) => (r.deuda > 0 ? <Deuda cliente={r} /> : <span className="text-slate-600">—</span>) },
     {
-      name: 'Acciones',
-      width: '110px',
+      name: 'Compras', selector: (r) => r.compras, sortable: true, right: true, width: '135px',
+      cell: (r) => <div className="py-2 text-right tabular-nums"><p>{r.compras}</p>{r.ultima_compra && <p className="whitespace-nowrap text-slate-600" title="Última compra">{formatoFecha(r.ultima_compra)}</p>}</div>,
+    },
+    {
+      name: '', width: '112px', right: true,
       cell: (r) => (
-        <div className="flex gap-2">
-          <IconButton icon={Edit} label="Editar" variant="warning" size="sm" onClick={() => setFormulario({ abierto: true, cliente: r })} />
-          <IconButton icon={Trash2} label="Eliminar" variant="danger" size="sm" onClick={() => eliminar(r)} />
+        <div className="flex">
+          <BotonIcono icono={Pencil} etiqueta={`Editar ${r.razon_social}`} onClick={() => editar(r)} />
+          <BotonIcono icono={Trash2} etiqueta={`Eliminar ${r.razon_social}`} onClick={() => eliminar(r)} />
         </div>
       ),
     },
   ];
 
+  const esqueleto = (
+    <div className="w-full space-y-2 py-3 motion-safe:animate-pulse" role="status" aria-label="Cargando clientes">
+      {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-12 rounded-lg bg-slate-100" />)}
+    </div>
+  );
+  const vacio = (
+    <p className="w-full py-10 text-center text-base text-slate-600">
+      {busqueda || tipo ? 'Ningún cliente coincide con el filtro.' : 'Aún no hay clientes. Se registran solos al vender con DNI o RUC, o puedes agregarlos aquí.'}
+    </p>
+  );
+
   return (
     <MainLayout>
-      <div className="w-full rounded-xl bg-white p-6 shadow-sm">
-        <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <Head title="Clientes" />
+      <div className="w-full space-y-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-800">Clientes</h1>
-            <p className="text-sm text-gray-500 tabular-nums">
-              {cargando ? 'Cargando…' : `${clientes.length} cliente(s) · ${clientes.filter((c) => c.tipo_documento === 'RUC').length} con RUC`}
-            </p>
+            <h1 className="text-2xl font-bold text-slate-950">Clientes</h1>
+            <p className="mt-0.5 text-base tabular-nums text-slate-600">{cargando ? 'Cargando…' : `${clientes.length} ${clientes.length === 1 ? 'cliente registrado' : 'clientes registrados'}`}</p>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="inline-flex rounded-lg bg-gray-100 p-1">
-              {[['', 'Todos'], ['DNI', 'DNI'], ['RUC', 'RUC']].map(([valor, texto]) => (
-                <button key={valor} type="button" onClick={() => setTipo(valor)}
-                  className={`h-8 rounded-md px-3 text-sm font-medium transition-colors duration-150 ${tipo === valor ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}>
-                  {texto}
-                </button>
-              ))}
-            </div>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <input
-                type="search"
-                className="h-10 w-full rounded-lg border border-gray-300 pl-9 pr-3 text-sm focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/40 sm:w-72"
-                placeholder="Buscar por documento, nombre o teléfono"
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-              />
-            </div>
-            <IconButton icon={Plus} label="Registrar cliente" variant="primary" size="md" onClick={() => setFormulario({ abierto: true, cliente: null })} />
-          </div>
+          <Boton variante="primario" icono={Plus} onClick={() => setFormulario({ abierto: true, cliente: null })}>Registrar cliente</Boton>
         </div>
 
-        {error && (
-          <div className="mb-4 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            <span>{error}</span>
-            <button type="button" className="font-semibold underline" onClick={cargar}>Reintentar</button>
+        <AvisoError onReintentar={cargar}>{error}</AvisoError>
+
+        <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:justify-between">
+            <div className="relative sm:w-96">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-500" aria-hidden="true" />
+              <input type="search" value={busqueda} aria-label="Buscar cliente" placeholder="Documento, nombre, correo o teléfono" className={claseInput(false, 'mt-0 pl-10')}
+                onChange={(e) => { setBusqueda(e.target.value); setVisibles(POR_PAGINA); }} />
+            </div>
+            <select value={tipo} aria-label="Filtrar clientes" className={claseInput(false, 'mt-0 pr-9 sm:w-48')} onChange={(e) => { setTipo(e.target.value); setVisibles(POR_PAGINA); }}>
+              <option value="">Todos</option>
+              <option value="deuda">Con deuda</option>
+              <option value="DNI">Con DNI</option>
+              <option value="RUC">Con RUC</option>
+            </select>
           </div>
-        )}
 
-        <DataTable
-          columns={columns}
-          data={filtrados}
-          customStyles={customStyles}
-          progressPending={cargando}
-          progressComponent={
-            <div className="w-full space-y-2 p-4">
-              {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-12 animate-pulse rounded bg-gray-100" />)}
-            </div>
-          }
-          noDataComponent={
-            <div className="flex flex-col items-center gap-3 py-12 text-center text-gray-500">
-              <UserRound className="h-10 w-10 text-gray-300" />
-              {busqueda || tipo ? 'Ningún cliente coincide con el filtro.' : 'Aún no hay clientes. Se registran solos al vender con DNI/RUC, o aquí.'}
-            </div>
-          }
-          pagination
-          paginationPerPage={25}
-          paginationRowsPerPageOptions={[25, 50, 100]}
-          fixedHeader
-          fixedHeaderScrollHeight="65vh"
-          highlightOnHover
-        />
+          <div className="hidden xl:block">
+            <DataTable
+              columns={columnas}
+              data={filtrados}
+              customStyles={estilosTabla}
+              progressPending={cargando}
+              progressComponent={esqueleto}
+              noDataComponent={vacio}
+              pagination
+              paginationPerPage={POR_PAGINA}
+              paginationRowsPerPageOptions={[25, 50, 100]}
+              paginationComponentOptions={{ rowsPerPageText: 'Filas por página', rangeSeparatorText: 'de' }}
+              fixedHeader
+              fixedHeaderScrollHeight="65vh"
+              highlightOnHover
+            />
+          </div>
 
-        <ClienteModal
-          isOpen={formulario.abierto}
-          cliente={formulario.cliente}
-          onClose={() => setFormulario({ abierto: false, cliente: null })}
-          onGuardado={alGuardar}
-        />
+          <div className="xl:hidden">
+            {cargando ? esqueleto : filtrados.length === 0 ? vacio : (
+              <ul className="divide-y divide-slate-200 border-t border-slate-200">
+                {filtrados.slice(0, visibles).map((c) => (
+                  <li key={c.id} className="py-4 text-[15px]">
+                    <p className="break-words text-base font-semibold text-slate-950">{c.razon_social}</p>
+                    <p className="tabular-nums text-slate-600">{c.tipo_documento} {c.numero_documento}{c.telefono && `, tel. ${c.telefono}`}</p>
+                    <p className="text-slate-600">{c.limite_credito > 0 ? `Crédito hasta ${formatoSoles(c.limite_credito)}` : 'Sin crédito'}. {c.compras} {c.compras === 1 ? 'compra' : 'compras'}</p>
+                    {c.deuda > 0 && <p className="text-slate-950">Debe <Deuda cliente={c} /></p>}
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Boton icono={Pencil} onClick={() => editar(c)}>Editar</Boton>
+                      <Boton variante="suave" icono={Trash2} onClick={() => eliminar(c)}>Eliminar</Boton>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!cargando && filtrados.length > visibles && <Boton icono={ChevronDown} className="mt-3 w-full" onClick={() => setVisibles((n) => n + POR_PAGINA)}>Ver más clientes</Boton>}
+          </div>
+        </section>
       </div>
+
+      <ClienteModal
+        isOpen={formulario.abierto}
+        cliente={formulario.cliente}
+        puedeFiar={administra}
+        onClose={() => setFormulario({ abierto: false, cliente: null })}
+        onGuardado={alGuardar}
+      />
     </MainLayout>
   );
 };

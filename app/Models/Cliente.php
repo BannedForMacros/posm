@@ -11,7 +11,10 @@ class Cliente extends Model
 
     protected $fillable = [
         'ruc_empresa', 'tipo_documento', 'numero_documento', 'razon_social', 'direccion', 'correo', 'telefono', 'fuente',
+        'limite_credito', // NULL = sin crédito aprobado
     ];
+
+    protected $casts = ['limite_credito' => 'float'];
 
     public function scopeDeEmpresa($query, ?string $ruc)
     {

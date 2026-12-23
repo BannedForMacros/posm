@@ -231,7 +231,7 @@ class CajaController extends Controller
         return response()->json($this->formato($turno, $this->resumenDe($turno), $request->user()));
     }
 
-    // GET /caja/turnos/{id}/imprimir — reporte para ticketera de 80 mm
+    // GET /caja/turnos/{id}/imprimir — reporte para ticketera de 80 o 58 mm
     public function imprimir(Request $request, $id): View
     {
         $turno = $this->turnoDeEmpresa($id, $request->user()->ruc);
@@ -240,6 +240,7 @@ class CajaController extends Controller
         return view('caja.reporte-turno', [
             'turno' => $this->formato($turno, $this->resumenDe($turno), $request->user()),
             'empresa' => app(\App\Support\TenantContext::class)->empresa(),
+            'ancho' => $turno->caja?->ancho_ticket === 58 ? 58 : 80,
         ]);
     }
 
@@ -318,8 +319,8 @@ class CajaController extends Controller
             'diferencia' => $ve ? $t->diferencia : null,
             'denominaciones' => $t->denominaciones,
             'observacion' => $t->observacion,
-            // A ciegas solo viajan el número de ventas y los movimientos que registró la propia caja.
-            'resumen' => $ve ? $resumen : array_intersect_key($resumen, array_flip(['ventas', 'ingresos', 'retiros', 'movimientos'])),
+            // A ciegas solo viajan cuántas ventas y cobranzas hubo y los movimientos que registró la propia caja.
+            'resumen' => $ve ? $resumen : array_intersect_key($resumen, array_flip(['ventas', 'cobranzas_cantidad', 'ingresos', 'retiros', 'movimientos'])),
         ];
     }
 }

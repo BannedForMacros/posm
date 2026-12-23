@@ -64,6 +64,17 @@ mientras que el POS de escritorio sigue sobre la base **MySQL** remota (ver secc
   (dos empresas pueden tener la misma serie y número). NULL = fila antigua sin atribuir.
 - **`ventas_claves`**: clave por cobro; reintentar `POST /api/ventas` con la misma `clave` no duplica.
 - **Catálogo** (`App\Services\CatalogoVenta`): precio de la lista o, si falta, el último vendido.
+- **Reglas del cobro** (`App\Services\ReglasVenta`): precio de catálogo, tope de descuento de la caja y límite de
+  crédito del cliente. Lo que pasa de ahí exige `Autorizador::exigir` (quien administra, o su PIN) y queda en
+  `autorizaciones`. El servidor nunca confía en precios, descuentos ni totales del navegador.
+- **Promociones y descuentos**: `App\Support\DescuentosVenta` (PHP) y `Pages/Pos/utils/precios.js` son gemelos. Si cambias
+  uno, cambia el otro y agrega el caso en `tests/fixtures/totales.json`.
+- **`ventas_guardadas`**: en espera y cotizaciones. La cotización vigente respeta sus precios sin pedir PIN otra vez.
+- **Crédito**: `cuentas_cobrar` y `cobranzas` (`CobranzaService`). El límite solo lo cambia quien administra.
+- **Anular y devolver** (`App\Services\ReversoVenta`): `ESTA_VENTA = 0` es anulada. Toda suma de ventas debe excluirlas y
+  restar `devoluciones`; las cifras salen de `App\Services\ReporteVentas`, no de consultas sueltas.
+- **Orden de bloqueo** (para no trabarse): turno → serie/venta → inventario por `cod_articulo` → venta guardada → cliente → cuenta.
+- **SUNAT**: la web aún no envía comprobantes. El ticket lo dice; no lo presentes como electrónico.
 - **Colores**: token `marca` (azul) en `tailwind.config.js`; grises `slate`. No usar `orange-*`.
   Es para comercio en general, no para restaurantes.
 

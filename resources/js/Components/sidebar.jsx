@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
+  BadgePercent,
+  BarChart3,
   Boxes,
   Building,
   Building2,
@@ -11,6 +13,7 @@ import {
   Factory,
   FileText,
   FolderTree,
+  HandCoins,
   LayoutDashboard,
   LogOut,
   Monitor,
@@ -59,6 +62,7 @@ const NAV_ITEMS = [
       { label: 'Proveedores', href: '/proveedores', icon: Users },
       { label: 'Sucursales', href: '/sucursales', icon: Building2 },
       { label: 'Almacenes', href: '/almacenes', icon: Building },
+      { label: 'Promociones', href: '/promociones', icon: BadgePercent, soloAdmin: true },
       { label: 'Cajas', href: '/cajas', icon: Wallet, soloAdmin: true },
     ],
   },
@@ -79,6 +83,19 @@ const NAV_ITEMS = [
     label: 'Caja',
     href: '/caja',
     icon: Wallet,
+  },
+  {
+    type: 'link',
+    label: 'Cuentas por cobrar',
+    href: '/cuentas-cobrar',
+    icon: HandCoins,
+  },
+  {
+    type: 'link',
+    label: 'Reportes',
+    href: '/reportes',
+    icon: BarChart3,
+    soloAdmin: true,
   },
   {
     type: 'link',
@@ -146,7 +163,7 @@ export default function Sidebar({
   const empresaMenuRef = useRef(null);
 
   const administra = ['admin', 'superadmin'].includes(empresaActual?.rol);
-  const navItems = NAV_ITEMS.map((item) =>
+  const navItems = NAV_ITEMS.filter((item) => !item.soloAdmin || administra).map((item) =>
     item.items
       ? { ...item, items: item.items.filter((sub) => !sub.soloAdmin || administra) }
       : item,

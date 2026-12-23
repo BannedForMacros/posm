@@ -1,5 +1,6 @@
-// Ingreso o retiro de efectivo que no es una venta.
+// Ingreso o retiro de efectivo que no es una venta. Las deudas se cobran en Cuentas por cobrar.
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from '@inertiajs/react';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import Modal from '@/Components/ui/Modal';
 import { cn } from '@/lib/utils';
@@ -9,7 +10,7 @@ import { conMouse, leerMonto, pedir } from '../utils/caja';
 import { AvisoError, FORMULARIO, InputMonto, claseInput } from './comunes';
 
 const TIPOS = {
-  ingreso: { nombre: 'Ingreso', ayuda: 'Entra efectivo', icono: ArrowDownLeft, motivos: ['Sencillo para vuelto', 'Aporte del dueño', 'Cobro de una deuda'] },
+  ingreso: { nombre: 'Ingreso', ayuda: 'Entra efectivo', icono: ArrowDownLeft, motivos: ['Sencillo para vuelto', 'Aporte del dueño'] },
   retiro: { nombre: 'Retiro', ayuda: 'Sale efectivo', icono: ArrowUpRight, motivos: ['Pago a proveedor', 'Depósito al banco', 'Entrega al dueño', 'Movilidad', 'Compra de útiles'] },
 };
 
@@ -101,6 +102,9 @@ const MovimientoModal = ({ isOpen, onClose, onGuardado }) => {
               placeholder={tipo === 'retiro' ? 'Ej. Pago del recibo de agua' : 'Ej. Monedas para dar vuelto'}
               onChange={(e) => { setMotivo(e.target.value); quitarError('motivo'); }} />
           </Campo>
+          {tipo === 'ingreso' && (
+            <p className="mt-2 text-[15px] text-slate-600">¿Un cliente paga una deuda? Regístralo en <Link href="/cuentas-cobrar" className="font-semibold text-marca-700 underline">Cuentas por cobrar</Link> para que baje su saldo.</p>
+          )}
           <div className="mt-2 flex flex-wrap gap-2">
             {TIPOS[tipo].motivos.map((m) => (
               <button

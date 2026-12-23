@@ -7,16 +7,19 @@ import { cn } from '@/lib/utils';
 import { Campo, PieFormulario } from '@/Pages/ArticuloManage/components/ArticuloForm';
 import { AvisoError, Boton, FORMULARIO, InputMonto, TextoError, claseInput } from '@/Pages/Caja/components/comunes';
 import { escribirMonto, leerMonto, pedir } from '@/Pages/Caja/utils/caja';
+import { limpiarPrecio } from '@/Pages/Ventas/utils/venta';
 
 export const CAMPO_SERIE = { '03': 'serie_boleta', '01': 'serie_factura', 12: 'serie_ticket' };
 
 const NUEVA = {
   nombre: '', almacen_id: null, lista_precios_id: null, serie_boleta: null, serie_factura: null, serie_ticket: null,
   comprobante_defecto: '03', fondo_sugerido: '', cierre_ciego: false, vender_sin_stock: false, estado: true,
+  descuento_maximo: '0', permite_cambiar_precio: false, ancho_ticket: 80, imprimir_ticket: false,
 };
+const MONTOS = ['fondo_sugerido', 'descuento_maximo'];
 
 const valoresDe = (caja) => (caja
-  ? Object.fromEntries(Object.keys(NUEVA).map((k) => [k, k === 'fondo_sugerido' ? (caja[k] === null ? '' : escribirMonto(caja[k])) : caja[k]]))
+  ? Object.fromEntries(Object.keys(NUEVA).map((k) => [k, MONTOS.includes(k) ? (caja[k] === null ? '' : escribirMonto(caja[k])) : caja[k]]))
   : NUEVA);
 
 const Interruptor = ({ activo, onCambio, titulo, disabled, error, children }) => (
@@ -134,12 +137,17 @@ const CajaForm = ({ isOpen, caja, datos, onClose, onGuardada, onSerieCreada }) =
       setErrores({ nombre: 'Ponle un nombre a la caja.' });
       return;
     }
+    const tope = leerMonto(valores.descuento_maximo) ?? 0;
+    if (tope > 100) {
+      setErrores({ descuento_maximo: 'El descuento va de 0 a 100 %.' });
+      return;
+    }
     enviando.current = true;
     setGuardando(true);
     const id = (v) => (v === null ? null : Number(v));
     const r = await pedir(caja ? `/api/cajas/${caja.id}` : '/api/cajas', {
       metodo: caja ? 'PUT' : 'POST',
-      cuerpo: { ...valores, nombre: valores.nombre.trim(), almacen_id: id(valores.almacen_id), lista_precios_id: id(valores.lista_precios_id), fondo_sugerido: leerMonto(valores.fondo_sugerido) },
+      cuerpo: { ...valores, nombre: valores.nombre.trim(), almacen_id: id(valores.almacen_id), lista_precios_id: id(valores.lista_precios_id), fondo_sugerido: leerMonto(valores.fondo_sugerido), descuento_maximo: tope },
     });
     enviando.current = false;
     setGuardando(false);
@@ -200,7 +208,7 @@ const CajaForm = ({ isOpen, caja, datos, onClose, onGuardada, onSerieCreada }) =
         </section>
 
         <section className="border-t border-slate-200 pt-5">
-          <h3 className="mb-3 text-base font-semibold text-slate-950">Efectivo y reglas</h3>
+          <h3 className="mb-3 text-base font-semibold text-slate-950">Efectivo e inventario</h3>
           <Campo label="Fondo sugerido" error={errores.fondo_sugerido} ayuda="Se ofrece al abrir el turno; quien abre puede poner otro monto. Opcional.">
             <InputMonto valor={valores.fondo_sugerido} error={errores.fondo_sugerido} placeholder="Sin fondo" onCambio={poner('fondo_sugerido')} />
           </Campo>
@@ -211,10 +219,46 @@ const CajaForm = ({ isOpen, caja, datos, onClose, onGuardada, onSerieCreada }) =
             <Interruptor titulo="Vender sin stock (permitir stock negativo)" activo={valores.vender_sin_stock} error={errores.vender_sin_stock} onCambio={poner('vender_sin_stock')}>
               Para negocios que no controlan stock. La cajera vende todo sin avisos; el inventario sigue restando y puede quedar en negativo hasta que registres la compra.
             </Interruptor>
-            <Interruptor titulo="Caja activa" activo={valores.estado} disabled={abierta} error={errores.estado} onCambio={poner('estado')}>
-              Una caja inactiva no se puede abrir, pero conserva su historial.
-            </Interruptor>
           </div>
+        </section>
+
+        <section className="border-t border-slate-200 pt-5">
+          <h3 className="text-base font-semibold text-slate-950">Descuentos y precios</h3>
+          <p className="mt-0.5 text-[15px] text-slate-600">Lo que la cajera puede hacer sola. Si se pasa, el punto de venta pide el PIN de un administrador.</p>
+          <div className="mt-4">
+            <Campo label="Descuento máximo sin PIN" error={errores.descuento_maximo}
+              ayuda={leerMonto(valores.descuento_maximo) > 0 ? `En un producto de S/ 10.00 puede rebajar hasta S/ ${Math.min(10, leerMonto(valores.descuento_maximo) / 10).toFixed(2)}. Las promociones no cuentan.` : 'Con 0, todo descuento pide el PIN. Las promociones no cuentan.'}>
+              <span className="relative mt-1 block">
+                <input type="text" inputMode="decimal" autoComplete="off" value={valores.descuento_maximo} placeholder="0" aria-invalid={Boolean(errores.descuento_maximo)}
+                  className={claseInput(errores.descuento_maximo, 'mt-0 pl-4 pr-11 text-right tabular-nums')} onChange={(e) => poner('descuento_maximo')(limpiarPrecio(e.target.value))} />
+                <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-base text-slate-500" aria-hidden="true">%</span>
+              </span>
+            </Campo>
+          </div>
+          <Interruptor titulo="Puede cambiar precios" activo={valores.permite_cambiar_precio} error={errores.permite_cambiar_precio} onCambio={poner('permite_cambiar_precio')}>
+            La cajera escribe otro precio al vender. Apagado, cambiarlo pide el PIN. Si un artículo no tiene precio, siempre puede escribirlo.
+          </Interruptor>
+        </section>
+
+        <section className="border-t border-slate-200 pt-5">
+          <h3 className="text-base font-semibold text-slate-950">Ticket</h3>
+          <div className="mt-3">
+            <Campo label="Ancho del papel" error={errores.ancho_ticket} ayuda="El de la impresora de esta caja. El de 80 mm es el más común.">
+              <select className={claseInput(errores.ancho_ticket, 'pr-9')} value={valores.ancho_ticket} onChange={(e) => poner('ancho_ticket')(Number(e.target.value))}>
+                <option value={80}>80 mm</option>
+                <option value={58}>58 mm</option>
+              </select>
+            </Campo>
+          </div>
+          <Interruptor titulo="Imprimir al terminar cada venta" activo={valores.imprimir_ticket} error={errores.imprimir_ticket} onCambio={poner('imprimir_ticket')}>
+            El ticket sale solo. Apagado, la cajera lo imprime cuando el cliente lo pide.
+          </Interruptor>
+        </section>
+
+        <section className="border-t border-slate-200 pt-1">
+          <Interruptor titulo="Caja activa" activo={valores.estado} disabled={abierta} error={errores.estado} onCambio={poner('estado')}>
+            Una caja inactiva no se puede abrir, pero conserva su historial.
+          </Interruptor>
         </section>
 
         <AvisoError>{errores.general}</AvisoError>

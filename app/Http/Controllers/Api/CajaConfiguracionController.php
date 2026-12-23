@@ -87,6 +87,10 @@ class CajaConfiguracionController extends Controller
             'cierre_ciego' => 'required|boolean',
             'vender_sin_stock' => 'required|boolean',
             'estado' => 'required|boolean',
+            'descuento_maximo' => 'sometimes|required|numeric|min:0|max:100|decimal:0,2',
+            'permite_cambiar_precio' => 'sometimes|required|boolean',
+            'ancho_ticket' => ['sometimes', 'required', 'integer', Rule::in([80, 58])],
+            'imprimir_ticket' => 'sometimes|required|boolean',
         ], [
             'nombre.required' => 'Ponle un nombre a la caja.',
             'nombre.unique' => 'Ya hay una caja con ese nombre.',
@@ -98,6 +102,10 @@ class CajaConfiguracionController extends Controller
             'serie_ticket.exists' => 'Esa serie no está registrada.',
             'fondo_sugerido.numeric' => 'El fondo debe ser un número.',
             'fondo_sugerido.min' => 'El fondo no puede ser negativo.',
+            'descuento_maximo.required' => 'Escribe el descuento máximo. Con 0 siempre se pide el PIN.',
+            'descuento_maximo.numeric' => 'El descuento debe ser un número.',
+            'descuento_maximo.*' => 'El descuento va de 0 a 100 %, con 2 decimales como máximo.',
+            'ancho_ticket.*' => 'Elige papel de 80 mm o de 58 mm.',
         ]);
     }
 
@@ -112,7 +120,8 @@ class CajaConfiguracionController extends Controller
     {
         return [
             ...$c->only(['id', 'nombre', 'almacen_id', 'lista_precios_id', 'serie_boleta', 'serie_factura', 'serie_ticket',
-                'comprobante_defecto', 'fondo_sugerido', 'cierre_ciego', 'vender_sin_stock', 'estado']),
+                'comprobante_defecto', 'fondo_sugerido', 'cierre_ciego', 'vender_sin_stock', 'estado',
+                'descuento_maximo', 'permite_cambiar_precio', 'ancho_ticket', 'imprimir_ticket']),
             'almacen' => $c->almacen()?->nombre,
             'lista_precios' => $c->listaPrecios()?->nombre,
             'series' => collect(TipoComprobante::codigos())->mapWithKeys(fn ($cod) => [$cod => $c->serie($cod)]),

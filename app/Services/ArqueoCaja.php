@@ -7,9 +7,10 @@ use App\Models\CajaTurno;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Arqueo de un turno de caja: ventas del turno agrupadas por forma de pago.
+ * Arqueo de un turno de caja: ventas del turno y cobranzas de crédito, por forma de pago.
  *
- * Efectivo esperado en caja = apertura + efectivo cobrado (ya sin vuelto) + ingresos − retiros.
+ * Efectivo esperado en caja = apertura + efectivo de ventas (ya sin vuelto) + efectivo de cobranzas
+ * + ingresos − retiros. Lo vendido al crédito cuenta como venta, pero no es dinero en la caja.
  * Diferencia = efectivo contado − esperado (negativa = faltante, positiva = sobrante).
  */
 final class ArqueoCaja
@@ -18,7 +19,9 @@ final class ArqueoCaja
     public const DENOMINACIONES = [200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1];
 
     /**
-     * @return array{ventas:int, total:float, vuelto:float, formas: array<int, array{id:int, descripcion:string, efectivo:bool, monto:float, operaciones:int}>, efectivo_ventas:float, ingresos:float, retiros:float, movimientos:array, efectivo_esperado:float}
+     * Los turnos cerrados guardan el suyo: los antiguos no tienen `cobranzas*` ni `formas[].credito`.
+     *
+     * @return array{ventas:int, total:float, vuelto:float, formas: array<int, array{id:int, descripcion:string, efectivo:bool, credito:bool, monto:float, operaciones:int}>, efectivo_ventas:float, cobranzas: array<int, array{id:int, descripcion:string, efectivo:bool, monto:float, operaciones:int}>, cobranzas_cantidad:int, cobranzas_efectivo:float, ingresos:float, retiros:float, movimientos:array, efectivo_esperado:float}
      */
     public static function resumen(CajaTurno $turno): array
     {
@@ -44,16 +47,29 @@ final class ArqueoCaja
             ->get()
             ->keyBy(fn ($f) => (int) $f->id);
 
-        $formas = DB::table('maestroformapago')->orderBy('codformapago')->get(['codformapago', 'descripcion'])
-            ->map(fn ($f) => [
-                'id' => (int) $f->codformapago,
-                'descripcion' => mb_convert_case(mb_strtolower(trim($f->descripcion)), MB_CASE_TITLE),
-                'efectivo' => mb_strtoupper(trim($f->descripcion)) === 'EFECTIVO',
-                'monto' => round((float) ($porForma[(int) $f->codformapago]->monto ?? 0), 2),
-                'operaciones' => (int) ($porForma[(int) $f->codformapago]->operaciones ?? 0),
-            ])
-            ->values()
-            ->all();
+        $maestro = DB::table('maestroformapago')->orderBy('codformapago')->get(['codformapago', 'descripcion', 'tipocredito']);
+        $conMontos = fn ($montos) => $maestro->map(fn ($f) => [
+            'id' => (int) $f->codformapago,
+            'descripcion' => mb_convert_case(mb_strtolower(trim($f->descripcion)), MB_CASE_TITLE),
+            'efectivo' => mb_strtoupper(trim($f->descripcion)) === 'EFECTIVO',
+            'credito' => (bool) $f->tipocredito,
+            'monto' => round((float) ($montos[(int) $f->codformapago]->monto ?? 0), 2),
+            'operaciones' => (int) ($montos[(int) $f->codformapago]->operaciones ?? 0),
+        ]);
+        $formas = $conMontos($porForma)->values()->all();
+
+        // Deudas cobradas en este turno: es dinero de ventas anteriores, no suma a lo vendido.
+        $cobranzas = $conMontos(DB::table('cobranzas')->where('caja_turno_id', $turno->id)->where('ruc', $turno->ruc)
+            ->groupBy('forma_pago_id')->selectRaw('forma_pago_id as id, SUM(monto) as monto, COUNT(*) as operaciones')->get()
+            ->keyBy(fn ($f) => (int) $f->id))
+            ->where('operaciones', '>', 0)->map(fn ($f) => array_diff_key($f, ['credito' => true]))->values();
+        $cobranzasEfectivo = round($cobranzas->where('efectivo', true)->sum('monto'), 2);
+
+        // Lo devuelto en efectivo ya sale como retiro; lo demás se informa para cuadrar Yape, tarjeta, etc.
+        $devoluciones = $conMontos(DB::table('devoluciones')->where('caja_turno_id', $turno->id)->where('ruc', $turno->ruc)->whereNotNull('forma_pago_id')
+            ->groupBy('forma_pago_id')->selectRaw('forma_pago_id as id, SUM(total - aplicado_credito) as monto, COUNT(*) as operaciones')->get()
+            ->keyBy(fn ($f) => (int) $f->id))
+            ->where('monto', '>', 0)->map(fn ($f) => array_diff_key($f, ['credito' => true]))->values();
 
         $movimientos = CajaMovimiento::with('user:id,name')->where('caja_turno_id', $turno->id)->orderBy('id')->get();
         $ingresos = round($movimientos->where('tipo', CajaMovimiento::INGRESO)->sum('monto'), 2);
@@ -66,6 +82,10 @@ final class ArqueoCaja
             'vuelto' => round((float) $cabecera->vuelto, 2),
             'formas' => $formas,
             'efectivo_ventas' => $efectivo,
+            'cobranzas' => $cobranzas->all(),
+            'cobranzas_cantidad' => (int) $cobranzas->sum('operaciones'),
+            'cobranzas_efectivo' => $cobranzasEfectivo,
+            'devoluciones' => $devoluciones->all(),
             'ingresos' => $ingresos,
             'retiros' => $retiros,
             'movimientos' => $movimientos->map(fn (CajaMovimiento $m) => [
@@ -76,7 +96,7 @@ final class ArqueoCaja
                 'usuario' => $m->user?->name,
                 'fecha' => $m->created_at?->toIso8601String(),
             ])->values()->all(),
-            'efectivo_esperado' => round($turno->monto_apertura + $efectivo + $ingresos - $retiros, 2),
+            'efectivo_esperado' => round($turno->monto_apertura + $efectivo + $cobranzasEfectivo + $ingresos - $retiros, 2),
         ];
     }
 

@@ -11,7 +11,7 @@ import AperturaCaja from './components/AperturaCaja';
 import CierreModal from './components/CierreModal';
 import MovimientoModal from './components/MovimientoModal';
 import HistorialTurnos from './components/HistorialTurnos';
-import DetalleTurno, { FormasPago, Movimientos } from './components/DetalleTurno';
+import DetalleTurno, { Cobranzas, FormasPago, Movimientos } from './components/DetalleTurno';
 import { AvisoError, Boton, Diferencia, Entrada, claseBoton } from './components/comunes';
 import { cuando, imprimirTurno, pedir } from './utils/caja';
 
@@ -27,6 +27,7 @@ const TurnoActual = ({ turno, actualizando, onActualizar, onMover, onCerrar }) =
   const r = turno.resumen ?? {};
   const esperado = turno.efectivo_esperado ?? r.efectivo_esperado ?? null;
   const ve = !turno.a_ciegas;
+  const cobranzas = r.cobranzas_cantidad ?? 0;
 
   return (
     <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
@@ -46,11 +47,14 @@ const TurnoActual = ({ turno, actualizando, onActualizar, onMover, onCerrar }) =
         </div>
       </div>
 
-      <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5 border-y border-slate-200 py-5 lg:grid-cols-5">
+      <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5 border-y border-slate-200 py-5 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none">
         {ve && esperado !== null && <div className="col-span-2 lg:col-span-1"><Cifra fuerte nombre="Efectivo que debe haber" valor={formatoSoles(esperado)} /></div>}
         {ve && r.total !== undefined
           ? <Cifra nombre="Vendido" valor={formatoSoles(r.total)} detalle={`${r.ventas ?? 0} ${r.ventas === 1 ? 'venta' : 'ventas'}`} />
           : <Cifra nombre="Ventas" valor={r.ventas ?? 0} />}
+        {cobranzas > 0 && (ve
+          ? <Cifra nombre="Deudas cobradas" valor={formatoSoles((r.cobranzas ?? []).reduce((a, f) => a + f.monto, 0))} detalle={`${cobranzas} ${cobranzas === 1 ? 'cobro' : 'cobros'}`} />
+          : <Cifra nombre="Deudas cobradas" valor={cobranzas} />)}
         <Cifra nombre="Apertura" valor={formatoSoles(turno.monto_apertura)} />
         <Cifra nombre="Ingresos" valor={formatoSoles(r.ingresos)} />
         <Cifra nombre="Retiros" valor={formatoSoles(r.retiros)} />
@@ -59,8 +63,14 @@ const TurnoActual = ({ turno, actualizando, onActualizar, onMover, onCerrar }) =
       <div className={cn('mt-6 grid gap-x-10 gap-y-6', r.formas && 'lg:grid-cols-2')}>
         {r.formas && (
           <div>
-            <h3 className="mb-1 text-base font-semibold text-slate-950">Cobros por forma de pago</h3>
+            <h3 className="mb-1 text-base font-semibold text-slate-950">Ventas por forma de pago</h3>
             <FormasPago resumen={r} />
+            {r.cobranzas?.length > 0 && (
+              <>
+                <h3 className="mb-1 mt-6 text-base font-semibold text-slate-950">Deudas cobradas</h3>
+                <Cobranzas resumen={r} />
+              </>
+            )}
           </div>
         )}
         <div>

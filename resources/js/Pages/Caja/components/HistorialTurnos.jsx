@@ -1,24 +1,13 @@
-// Historial de turnos de la empresa: tabla en escritorio, lista en el celular.
+// Historial de turnos de la empresa: tabla en escritorio, lista en pantallas chicas. Se imprime desde el detalle.
 import React, { useMemo, useState } from 'react';
 import DataTable from 'react-data-table-component';
 import { ChevronDown, Eye, LockKeyhole, Printer, Search } from 'lucide-react';
-import { customStyles } from '@/Pages/ArticuloManage/styles/tableStyles';
 import { formatoSoles } from '@/Pages/Ventas/utils/venta';
 import { fechaHora, imprimirTurno } from '../utils/caja';
+import { contienePalabras, estilosTabla } from '../utils/tabla';
 import { Boton, BotonIcono, Diferencia, claseInput } from './comunes';
 
 const POR_PAGINA = 15;
-
-const estilos = {
-  ...customStyles,
-  headRow: { style: { ...customStyles.headRow.style, backgroundColor: '#020617', fontSize: '15px' } },
-  headCells: { style: { fontSize: '15px', paddingLeft: '12px', paddingRight: '12px' } },
-  rows: { ...customStyles.rows, style: { ...customStyles.rows.style, fontSize: '15px', color: '#0f172a', minHeight: '56px' } },
-  cells: { style: { paddingLeft: '12px', paddingRight: '12px' } },
-  pagination: { style: { fontSize: '15px', color: '#334155' } },
-};
-
-const normalizar = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const Abierto = () => (
   <span className="inline-flex items-center gap-1.5 font-medium text-green-700" data-tag="allowRowEvents">
@@ -35,36 +24,32 @@ const HistorialTurnos = ({ turnos, cargando, administra, onVer, onCerrar }) => {
   const [estado, setEstado] = useState('');
   const [visibles, setVisibles] = useState(POR_PAGINA);
 
-  const filtrados = useMemo(() => {
-    const palabras = normalizar(busqueda).split(/\s+/).filter(Boolean);
-    return turnos.filter((t) => {
-      if (estado && t.estado !== estado) return false;
-      const texto = normalizar(`${t.id} ${t.cajero ?? ''} ${t.caja?.nombre ?? ''}`);
-      return palabras.every((p) => texto.includes(p));
-    });
-  }, [turnos, busqueda, estado]);
+  const filtrados = useMemo(
+    () => turnos.filter((t) => (!estado || t.estado === estado) && contienePalabras(`${t.id} ${t.cajero ?? ''} ${t.caja?.nombre ?? ''}`, busqueda)),
+    [turnos, busqueda, estado],
+  );
 
   const puedeCerrar = (t) => administra && t.estado === 'abierto' && !t.es_mio;
   const veMontos = turnos.some((t) => !t.a_ciegas);
 
   const columnas = [
-    { name: 'Turno', selector: (r) => r.id, sortable: true, width: '95px', cell: (r) => <T className="tabular-nums">{r.id}</T> },
-    { name: 'Caja', selector: (r) => r.caja?.nombre ?? '', sortable: true, minWidth: '140px', cell: (r) => <T>{r.caja?.nombre ?? '—'}</T> },
-    { name: 'Cajero', selector: (r) => r.cajero ?? '', sortable: true, minWidth: '140px', cell: (r) => <T>{r.cajero ?? '—'}</T> },
-    { name: 'Apertura', selector: (r) => r.abierto_en ?? '', sortable: true, minWidth: '165px', cell: (r) => <T className="tabular-nums">{fechaHora(r.abierto_en)}</T> },
-    { name: 'Cierre', selector: (r) => r.cerrado_en ?? '', sortable: true, minWidth: '165px', cell: (r) => (r.estado === 'abierto' ? <Abierto /> : <T className="tabular-nums">{fechaHora(r.cerrado_en)}</T>) },
-    ...(veMontos ? [{ name: 'Vendido', selector: (r) => r.resumen?.total ?? -1, sortable: true, right: true, minWidth: '130px', cell: (r) => <Dinero n={r.resumen?.total} /> }] : []),
-    { name: 'Contado', selector: (r) => r.efectivo_contado ?? -1, sortable: true, right: true, minWidth: '130px', cell: (r) => <Dinero n={r.efectivo_contado} /> },
-    ...(veMontos ? [{ name: 'Diferencia', selector: (r) => r.diferencia ?? 0, sortable: true, right: true, minWidth: '155px', cell: (r) => <Diferencia valor={r.diferencia} /> }] : []),
+    {
+      name: 'Caja', selector: (r) => `${r.caja?.nombre ?? ''} ${r.cajero ?? ''}`, sortable: true, minWidth: '160px', grow: 2,
+      cell: (r) => <div className="min-w-0 py-2" data-tag="allowRowEvents"><T className="block break-words font-medium">{r.caja?.nombre ?? 'Sin caja'}</T><T className="block break-words text-slate-600">{r.cajero ?? '—'}, turno {r.id}</T></div>,
+    },
+    { name: 'Apertura', selector: (r) => r.abierto_en ?? '', sortable: true, minWidth: '150px', cell: (r) => <T className="tabular-nums">{fechaHora(r.abierto_en)}</T> },
+    { name: 'Cierre', selector: (r) => r.cerrado_en ?? '', sortable: true, minWidth: '150px', cell: (r) => (r.estado === 'abierto' ? <Abierto /> : <T className="tabular-nums">{fechaHora(r.cerrado_en)}</T>) },
+    ...(veMontos ? [{ name: 'Vendido', selector: (r) => r.resumen?.total ?? -1, sortable: true, right: true, minWidth: '115px', cell: (r) => <Dinero n={r.resumen?.total} /> }] : []),
+    { name: 'Contado', selector: (r) => r.efectivo_contado ?? -1, sortable: true, right: true, minWidth: '115px', cell: (r) => <Dinero n={r.efectivo_contado} /> },
+    ...(veMontos ? [{ name: 'Diferencia', selector: (r) => r.diferencia ?? 0, sortable: true, right: true, minWidth: '135px', cell: (r) => <Diferencia valor={r.diferencia} /> }] : []),
     {
       name: '',
-      width: administra ? '180px' : '120px',
+      width: '112px',
       right: true,
       cell: (r) => (
         <div className="flex">
           {puedeCerrar(r) && <BotonIcono icono={LockKeyhole} etiqueta={`Cerrar el turno de ${r.cajero ?? 'otra persona'}`} onClick={() => onCerrar(r)} />}
           <BotonIcono icono={Eye} etiqueta={`Ver turno ${r.id}`} onClick={() => onVer(r)} />
-          <BotonIcono icono={Printer} etiqueta={`Imprimir turno ${r.id}`} onClick={() => imprimirTurno(r.id)} />
         </div>
       ),
     },
@@ -100,11 +85,11 @@ const HistorialTurnos = ({ turnos, cargando, administra, onVer, onCerrar }) => {
         </div>
       </div>
 
-      <div className="hidden md:block">
+      <div className="hidden xl:block">
         <DataTable
           columns={columnas}
           data={filtrados}
-          customStyles={estilos}
+          customStyles={estilosTabla}
           progressPending={cargando}
           progressComponent={esqueleto}
           noDataComponent={vacio}
@@ -117,7 +102,7 @@ const HistorialTurnos = ({ turnos, cargando, administra, onVer, onCerrar }) => {
         />
       </div>
 
-      <div className="md:hidden">
+      <div className="xl:hidden">
         {cargando ? esqueleto : filtrados.length === 0 ? vacio : (
           <>
             <ul className="divide-y divide-slate-200 border-t border-slate-200">

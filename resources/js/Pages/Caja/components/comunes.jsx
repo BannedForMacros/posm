@@ -46,7 +46,7 @@ export const claseInput = (error, extra = '') => cn(
 );
 
 /** Adapta Campo y PieFormulario a los tamaños de caja (texto de 15 px, botones de 44 px). */
-export const FORMULARIO = '[&_label>span]:text-[15px] [&_label>p]:text-[15px] [&_.pie_button]:min-h-[44px] [&_.pie_button]:text-[15px]';
+export const FORMULARIO = '[&_label>span]:text-[15px] [&_label>p]:text-[15px] [&_label>p]:leading-snug [&_.pie_button]:min-h-[44px] [&_.pie_button]:text-[15px]';
 
 export const InputMonto = React.forwardRef(({ valor, onCambio, error, grande = false, className, ...props }, ref) => (
   <span className="relative mt-1 block">

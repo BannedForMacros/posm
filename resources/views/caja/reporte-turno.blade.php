@@ -9,8 +9,8 @@
     <meta charset="utf-8">
     <title>Turno {{ $turno['id'] }}</title>
     <style>
-        @page { size: 80mm auto; margin: 3mm; }
-        body { width: 74mm; margin: 0 auto; font: 12px/1.45 Arial, Helvetica, sans-serif; color: #000; }
+        @page { size: {{ $ancho }}mm auto; margin: {{ $ancho === 58 ? 2 : 3 }}mm; }
+        body { width: {{ $ancho === 58 ? 52 : 74 }}mm; margin: 0 auto; font: {{ $ancho === 58 ? 11 : 12 }}px/1.45 Arial, Helvetica, sans-serif; color: #000; }
         h1 { font-size: 15px; text-align: center; margin: 0; }
         h2 { font-size: 12px; margin: 8px 0 2px; border-bottom: 1px dashed #000; }
         p { margin: 0; } .c { text-align: center; }
@@ -39,10 +39,28 @@
         <h2>VENTAS</h2>
         <table>
             @foreach ($r['formas'] ?? [] as $forma)
-                @if ($forma['monto'] > 0)<tr><td>{{ $forma['descripcion'] }} ({{ $forma['operaciones'] }})</td><td>{{ $s($forma['monto']) }}</td></tr>@endif
+                @if ($forma['monto'] > 0)<tr><td>{{ $forma['descripcion'] }}{{ ! empty($forma['credito']) ? ' por cobrar' : '' }} ({{ $forma['operaciones'] }})</td><td>{{ $s($forma['monto']) }}</td></tr>@endif
             @endforeach
             <tr class="t"><td>Total ({{ $r['ventas'] ?? 0 }})</td><td>{{ $s($r['total'] ?? 0) }}</td></tr>
         </table>
+        {{-- Los turnos cerrados antes de existir el crédito no traen cobranzas. --}}
+        @if (! empty($r['cobranzas']))
+            <h2>DEUDAS COBRADAS</h2>
+            <table>
+                @foreach ($r['cobranzas'] as $forma)
+                    <tr><td>{{ $forma['descripcion'] }} ({{ $forma['operaciones'] }})</td><td>{{ $s($forma['monto']) }}</td></tr>
+                @endforeach
+                <tr class="t"><td>Total</td><td>{{ $s(array_sum(array_column($r['cobranzas'], 'monto'))) }}</td></tr>
+            </table>
+        @endif
+        @if (! empty($r['devoluciones']))
+            <h2>DEVUELTO A CLIENTES</h2>
+            <table>
+                @foreach ($r['devoluciones'] as $forma)
+                    <tr><td>{{ $forma['descripcion'] }} ({{ $forma['operaciones'] }})</td><td>{{ $s($forma['monto']) }}</td></tr>
+                @endforeach
+            </table>
+        @endif
     @endunless
     @if (! empty($r['movimientos']))
         <h2>INGRESOS Y RETIROS</h2>
@@ -57,6 +75,7 @@
         <tr><td>Apertura</td><td>{{ $s($turno['monto_apertura']) }}</td></tr>
         @unless ($turno['a_ciegas'])
             <tr><td>+ Ventas en efectivo</td><td>{{ $s($r['efectivo_ventas'] ?? 0) }}</td></tr>
+            @if (($r['cobranzas_efectivo'] ?? 0) > 0)<tr><td>+ Deudas cobradas en efectivo</td><td>{{ $s($r['cobranzas_efectivo']) }}</td></tr>@endif
             <tr><td>+ Ingresos</td><td>{{ $s($r['ingresos'] ?? 0) }}</td></tr>
             <tr><td>− Retiros</td><td>{{ $s($r['retiros'] ?? 0) }}</td></tr>
             <tr class="t"><td>Esperado</td><td>{{ $s($turno['efectivo_esperado']) }}</td></tr>

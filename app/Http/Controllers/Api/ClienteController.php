@@ -15,13 +15,15 @@ use RuntimeException;
 
 class ClienteController extends Controller
 {
-    // GET /api/clientes — clientes de la empresa con su número de compras y la última.
+    // GET /api/clientes — clientes de la empresa con sus compras, su límite de crédito y lo que deben.
     public function index(Request $request): JsonResponse
     {
         $ruc = $request->user()->ruc;
         $compras = DB::table('ventas')->where('RUCEMPRESA', $ruc)->whereNotNull('ID_CLIENTE')
             ->selectRaw('"ID_CLIENTE" as id, COUNT(*) as total, MAX("FEMI_VENTA") as ultima')
             ->groupBy('ID_CLIENTE')->get()->keyBy('id');
+        $deudas = DB::table('cuentas_cobrar')->where('ruc', $ruc)->where('estado', 'pendiente')
+            ->groupBy('cliente_id')->selectRaw('cliente_id, SUM(saldo) as deuda')->pluck('deuda', 'cliente_id');
 
         return response()->json(Cliente::deEmpresa($ruc)->orderBy('razon_social')->get()->map(fn (Cliente $c) => [
             'id' => $c->id,
@@ -32,6 +34,8 @@ class ClienteController extends Controller
             'correo' => $c->correo,
             'telefono' => $c->telefono,
             'fuente' => $c->fuente,
+            'limite_credito' => $c->limite_credito,
+            'deuda' => round((float) ($deudas[$c->id] ?? 0), 2),
             'compras' => (int) ($compras[$c->id]->total ?? 0),
             'ultima_compra' => $compras[$c->id]->ultima ?? null,
         ])->values());
@@ -57,7 +61,16 @@ class ClienteController extends Controller
             return response()->json(['message' => 'Cliente no encontrado.'], 404);
         }
 
-        $cliente->update($this->validar($request, $ruc, $cliente->id));
+        $datos = $this->validar($request, $ruc, $cliente->id);
+        // El crédito es de una persona: cambiarle el documento sería pasárselo a otra.
+        if (! $request->user()->administraEmpresaActiva()
+            && ($datos['numero_documento'] !== $cliente->numero_documento || $datos['razon_social'] !== $cliente->razon_social)
+            && ($cliente->limite_credito !== null || DB::table('cuentas_cobrar')->where('ruc', $ruc)->where('cliente_id', $cliente->id)->exists())) {
+            $msg = 'Este cliente compra al crédito: solo quien administra cambia su nombre o documento.';
+
+            return response()->json(['message' => $msg, 'errors' => ['numero_documento' => [$msg]]], 422);
+        }
+        $cliente->update($datos);
 
         return response()->json(['message' => 'Cliente actualizado', 'data' => $cliente->fresh()]);
     }
@@ -116,6 +129,7 @@ class ClienteController extends Controller
 
     private function validar(Request $request, ?string $ruc, ?int $ignorar = null): array
     {
+        $administra = $request->user()->administraEmpresaActiva();
         $texto = fn ($v) => trim(preg_replace('/\s+/u', ' ', (string) $v));
         $request->merge([
             'numero_documento' => DocumentoIdentidad::limpiar($request->numero_documento),
@@ -135,7 +149,13 @@ class ClienteController extends Controller
             'correo' => 'nullable|email|max:150',
             'telefono' => ['nullable', 'regex:/^\+?\d{6,15}$/'],
             'fuente' => 'nullable|in:manual,consulta',
+            // Fiar es decisión de quien administra: lo que mande otra persona se ignora, no se guarda.
+            'limite_credito' => $administra ? 'sometimes|nullable|numeric|min:0|max:9999999|decimal:0,2' : 'exclude',
         ], [
+            'limite_credito.numeric' => 'El límite debe ser un número.',
+            'limite_credito.min' => 'El límite no puede ser negativo.',
+            'limite_credito.max' => 'El límite es demasiado grande.',
+            'limite_credito.decimal' => 'Usa como máximo 2 decimales.',
             'numero_documento.required' => 'Ingresa el DNI (8 dígitos) o RUC (11 dígitos).',
             'numero_documento.unique' => 'Ya hay un cliente registrado con ese documento.',
             'razon_social.required' => 'Ingresa el nombre o razón social.',

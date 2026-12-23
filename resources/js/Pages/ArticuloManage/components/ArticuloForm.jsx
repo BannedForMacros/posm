@@ -6,7 +6,7 @@ const inputBase =
   'mt-1 block w-full h-10 rounded-lg border px-3 text-gray-900 placeholder:text-gray-400 ' +
   'transition-[border-color,box-shadow] duration-150 ease-out focus:outline-none focus:ring-2 ' +
   'disabled:bg-gray-100 disabled:text-gray-500';
-const inputOk = 'border-gray-300 focus:border-orange-500 focus:ring-orange-500/40';
+const inputOk = 'border-gray-300 focus:border-marca-500 focus:ring-marca-500/40';
 const inputErr = 'border-red-500 focus:border-red-500 focus:ring-red-500/30';
 
 export const Campo = ({ label, requerido, error, ayuda, children }) => (
@@ -126,7 +126,7 @@ const ArticuloForm = ({
         ) : !errores.codunidad && (
           <p className="mt-1 text-xs text-gray-500">
             ¿Falta una?{' '}
-            <a href="/unidades-medida" target="_blank" rel="noopener" className="font-medium text-orange-600 hover:underline">
+            <a href="/unidades-medida" target="_blank" rel="noopener" className="font-medium text-marca-600 hover:underline">
               Administrar unidades
             </a>
           </p>
@@ -240,7 +240,7 @@ export const PieFormulario = ({ onCancelar, onGuardar, guardando, textoGuardar =
       type="submit"
       onClick={onGuardar}
       disabled={guardando}
-      className="h-10 rounded-lg bg-orange-600 px-5 text-sm font-semibold text-white shadow-sm transition-[background-color,transform] duration-150 ease-out hover:bg-orange-700 active:scale-[0.98] disabled:opacity-60"
+      className="h-10 rounded-lg bg-marca-600 px-5 text-sm font-semibold text-white shadow-sm transition-[background-color,transform] duration-150 ease-out hover:bg-marca-700 active:scale-[0.98] disabled:opacity-60"
     >
       {guardando ? 'Guardando…' : textoGuardar}
     </button>

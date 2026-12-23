@@ -7,6 +7,7 @@ import EstadoIndicador from '@/Components/ui/EstadoIndicador';
 import { Plus, Edit, Eye, Trash2, Search, PackageOpen } from 'lucide-react';
 import { useArticulos, toast } from './hooks/useArticulos';
 import ArticuloModal from './components/ArticuloModal';
+import { Miniatura, urlFoto } from './components/FotoArticulo';
 import { ViewModal } from './components/ViewModal';
 import { customStyles } from './styles/tableStyles';
 import { codigoVisible, coincideArticulo, compararCodigos, nombresFamilia, useFamiliasCatalogo, useUnidadesMedida } from './utils/articulo';
@@ -43,17 +44,29 @@ const ArticulosManage = () => {
       selector: (row) => codigoVisible(row),
       sortable: true,
       sortFunction: (a, b) => compararCodigos(codigoVisible(a), codigoVisible(b)),
-      width: '150px',
+      width: '120px',
       cell: (row) => <span className="font-mono text-sm">{codigoVisible(row)}</span>,
     },
-    { name: 'Nombre', selector: (row) => row.nombrearticulo, sortable: true, grow: 3, wrap: true },
+    {
+      name: 'Nombre',
+      selector: (row) => row.nombrearticulo,
+      sortable: true,
+      grow: 3,
+      minWidth: '210px',
+      cell: (row) => (
+        <div className="flex items-center gap-3">
+          <Miniatura src={urlFoto(row)} />
+          <span>{row.nombrearticulo}</span>
+        </div>
+      ),
+    },
     { name: 'Unidad', selector: (row) => siglaUnidad(row), sortable: true, width: '100px' },
     { name: 'Familia', selector: (row) => nombresFamilia(familias, row).familia, sortable: true, grow: 1.5 },
     { name: 'Subfamilia', selector: (row) => nombresFamilia(familias, row).subfamilia, sortable: true, grow: 1.5 },
     {
       name: 'Cód. barras',
       selector: (row) => row.codbarra ?? '',
-      cell: (row) => <span className="font-mono text-sm text-gray-600">{row.codbarra}</span>,
+      cell: (row) => <span className="font-mono text-sm text-slate-600">{row.codbarra}</span>,
       grow: 1.5,
     },
     { name: 'Estado', cell: (row) => <EstadoIndicador estado={row.estado} />, width: '130px' },
@@ -72,12 +85,12 @@ const ArticulosManage = () => {
 
   const vacio = (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <PackageOpen className="h-10 w-10 text-gray-300" />
+      <PackageOpen className="h-10 w-10 text-slate-300" />
       {busqueda ? (
-        <p className="text-gray-500">Ningún artículo coincide con “{busqueda}”.</p>
+        <p className="text-slate-500">Ningún artículo coincide con “{busqueda}”.</p>
       ) : (
         <>
-          <p className="text-gray-500">Aún no hay artículos registrados.</p>
+          <p className="text-slate-500">Aún no hay artículos registrados.</p>
           <IconButton icon={Plus} label="Crear el primero" variant="primary" size="md" onClick={() => abrirFormulario()} />
         </>
       )}
@@ -89,17 +102,17 @@ const ArticulosManage = () => {
       <div className="w-full rounded-xl bg-white p-6 shadow-sm">
         <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-800">Artículos</h1>
-            <p className="text-sm text-gray-500 tabular-nums">
+            <h1 className="text-2xl font-bold text-slate-800">Artículos</h1>
+            <p className="text-sm text-slate-500 tabular-nums">
               {loading ? 'Cargando…' : `${articulos.length} artículo(s) activos`}
             </p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="search"
-                className="h-10 w-full rounded-lg border border-gray-300 pl-9 pr-3 text-sm focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/40 sm:w-80"
+                className="h-10 w-full rounded-lg border border-slate-300 pl-9 pr-3 text-sm focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/40 sm:w-80"
                 placeholder="Buscar por código, nombre o cód. barras"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
@@ -124,7 +137,7 @@ const ArticulosManage = () => {
           progressComponent={
             <div className="w-full space-y-2 p-4">
               {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="h-10 animate-pulse rounded bg-gray-100" />
+                <div key={i} className="h-10 animate-pulse rounded bg-slate-100" />
               ))}
             </div>
           }

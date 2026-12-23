@@ -221,9 +221,10 @@ El entorno de desarrollo local se migró de MySQL/XAMPP a **PostgreSQL 17**. Qu�
 - **Roles básicos**: existen `admin`/`operador` por empresa y `is_superadmin`, pero todavía no hay
   permisos granulares por módulo: cualquier usuario con empresa activa puede modificar catálogos
   globales compartidos (operaciones SUNAT, tipos de documento).
-- **Desplegar multiempresa a producción** (`ssh dbperu`, `/opt/posm`, Postgres `dbperu-db`/`posm`):
-  respaldar la BD, `php artisan migrate --force` (aplica `2026_10_26_000001..000004` y
-  `2026_11_06_000001`), `npm run build`, y crear el superadmin con `php artisan posm:superadmin`.
+- **Publicar en producción** (`ssh dbperu`, `/opt/posm`, rama `master`, https://posm.dbperu.com; no hay despliegue
+  automático): respaldar con `pg_dump -Fc` en `~/respaldos`, `artisan down`, `git pull`, `npm run build` dentro de
+  `posm-app`, `artisan optimize:clear`, `migrate --force`, `artisan up`. Artisan siempre con
+  `docker exec -u www-data posm-app`. El servidor usa PHP 8.2 y GD sin JPEG. Último despliegue: 23/12/2026.
 - **Inertia v2**: `form.transform()` NO es encadenable (devuelve undefined). Llamarlo y luego `form.post()`.
 - **Producción**: poner `APP_DEBUG=false` y `SESSION_SECURE_COOKIE=true` (con HTTPS) en el `.env`.
 

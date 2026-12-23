@@ -1,11 +1,12 @@
 // resources/js/Pages/Ventas/components/ViewModal.jsx
 import React, { useState, useEffect } from 'react';
 import Modal from '@/Components/ui/Modal';
-import { Search } from 'lucide-react';
+import { formatoFecha } from '../utils/fecha';
 
 const ViewModal = ({ isOpen, onClose, venta }) => {
   const [ventaCompleta, setVentaCompleta] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (isOpen && venta) {
@@ -15,6 +16,8 @@ const ViewModal = ({ isOpen, onClose, venta }) => {
 
   const fetchDetallesYFormasPago = async (ventaBase) => {
     setLoadingDetails(true);
+    setVentaCompleta(null); // no mostrar la venta anterior si esta falla
+    setError('');
     try {
       // Llamamos en paralelo los endpoints:
       const [detallesRes, formasPagoRes] = await Promise.all([
@@ -25,6 +28,7 @@ const ViewModal = ({ isOpen, onClose, venta }) => {
           headers: { 'Accept': 'application/json' }
         }),
       ]);
+      if (!detallesRes.ok || !formasPagoRes.ok) throw new Error('Respuesta con error');
       const [detalles, formasPago] = await Promise.all([
         detallesRes.json(),
         formasPagoRes.json()
@@ -37,7 +41,7 @@ const ViewModal = ({ isOpen, onClose, venta }) => {
       });
     } catch (error) {
       console.error('Error al cargar detalles:', error);
-      alert('Error al cargar los detalles de la venta');
+      setError('No se pudo cargar el detalle de la venta.');
     } finally {
       setLoadingDetails(false);
     }
@@ -57,12 +61,12 @@ const ViewModal = ({ isOpen, onClose, venta }) => {
     >
       {loadingDetails ? (
         <div className="flex justify-center p-4">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-marca-600"></div>
         </div>
       ) : ventaCompleta ? (
         <div className="space-y-6">
           {/* Información General */}
-          <div className="bg-gray-50 p-4 rounded-lg">
+          <div className="bg-slate-50 p-4 rounded-lg">
             <h3 className="font-bold text-lg mb-4">Información General</h3>
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -70,17 +74,13 @@ const ViewModal = ({ isOpen, onClose, venta }) => {
                 <p><strong>Documento:</strong> {ventaCompleta.NUMERODOCUMENTOCLI}</p>
               </div>
               <div>
-                <p><strong>Fecha:</strong> {
-                  new Date(ventaCompleta.FEMI_VENTA).toLocaleDateString('es-ES', {
-                    day: '2-digit', month: '2-digit', year: '2-digit'
-                  })
-                }</p>
+                <p><strong>Fecha:</strong> {formatoFecha(ventaCompleta.FEMI_VENTA)}</p>
               </div>
             </div>
           </div>
 
           {/* Detalles de la Venta */}
-          <div className="bg-gray-50 p-4 rounded-lg">
+          <div className="bg-slate-50 p-4 rounded-lg">
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-bold text-lg">Detalles de la Venta</h3>
               <p className="font-bold text-lg">
@@ -90,7 +90,7 @@ const ViewModal = ({ isOpen, onClose, venta }) => {
             <div className="overflow-x-auto">
               <table className="min-w-full">
                 <thead>
-                  <tr className="bg-gray-200">
+                  <tr className="bg-slate-200">
                     <th className="px-4 py-2 text-left">Artículo</th>
                     <th className="px-4 py-2 text-right">Cantidad</th>
                     <th className="px-4 py-2 text-right">P.Unit</th>
@@ -125,7 +125,7 @@ const ViewModal = ({ isOpen, onClose, venta }) => {
           </div>
 
           {/* Formas de Pago */}
-          <div className="bg-gray-50 p-4 rounded-lg">
+          <div className="bg-slate-50 p-4 rounded-lg">
             <h3 className="font-bold text-lg mb-4">Formas de Pago</h3>
             <div className="space-y-2">
               {ventaCompleta.formasPago?.map((forma, index) => (
@@ -144,7 +144,9 @@ const ViewModal = ({ isOpen, onClose, venta }) => {
           </div>
         </div>
       ) : (
-        <p className="text-center text-gray-500">No hay información disponible</p>
+        <p className={`text-center ${error ? 'text-red-600' : 'text-slate-500'}`} role={error ? 'alert' : undefined}>
+          {error || 'No hay información disponible'}
+        </p>
       )}
     </Modal>
   );

@@ -9,7 +9,7 @@ import { FACTURA, errorDocumento, limpiarDocumento, rucValido } from '../utils/v
 const input =
   'mt-1 block w-full h-10 rounded-lg border px-3 text-gray-900 placeholder:text-gray-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-2';
 const clase = (err, extra = '') =>
-  `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-orange-500 focus:ring-orange-500/40'} ${extra}`;
+  `${input} ${err ? 'border-red-500 focus:ring-red-500/30' : 'border-gray-300 focus:border-marca-500 focus:ring-marca-500/40'} ${extra}`;
 
 const ClienteSection = ({ codDocumento, cliente, onCambio, errores = {} }) => {
   const [estado, setEstado] = useState({ tipo: 'idle', mensaje: '' }); // idle | buscando | ok | aviso | error
@@ -90,7 +90,7 @@ const ClienteSection = ({ codDocumento, cliente, onCambio, errores = {} }) => {
         <button
           type="button"
           onClick={() => setRegistrando(true)}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-orange-600 transition-colors duration-150 hover:bg-orange-50"
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-marca-600 transition-colors duration-150 hover:bg-marca-50"
         >
           <UserPlus className="h-3.5 w-3.5" /> Registrar cliente
         </button>

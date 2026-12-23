@@ -52,15 +52,23 @@ export const errorDocumento = (doc, codDocumento) => {
   return 'El documento debe tener 8 dígitos (DNI) u 11 dígitos (RUC).';
 };
 
+/** Redondeo a 2 decimales igual al round() de PHP: 0.95 × 0.30 = 0.285 → 0.29, no 0.28. */
+export const redondear2 = (n) => {
+  const valor = Number(n) || 0;
+  const abs = Math.abs(valor);
+  const entero = Math.floor(abs * 100);
+  return (Math.sign(valor) * (abs >= (entero + 0.5) / 100 ? entero + 1 : entero)) / 100;
+};
+
 /** Mismo cálculo que App\Support\TotalesVenta (precios con IGV incluido). */
 export const calcularTotales = (lineas) => {
   const factor = 1 + TASA_IGV / 100;
   let total = 0;
   let neto = 0;
   lineas.forEach((l) => {
-    const t = Math.round((Number(l.cantidad) || 0) * (Number(l.precio_unitario) || 0) * 100) / 100;
+    const t = redondear2((Number(l.cantidad) || 0) * (Number(l.precio_unitario) || 0));
     total += t;
-    neto += Math.round((t / factor) * 100) / 100;
+    neto += redondear2(t / factor);
   });
   total = Math.round(total * 100) / 100;
   neto = Math.round(neto * 100) / 100;
